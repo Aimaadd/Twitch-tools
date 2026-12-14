@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 import { parseIrcLine, toUserNotice } from '../src/renderer/overlay/lib/twitch-chat.js';
-import { extractCommandPrompt, SubCreditStore } from '../src/renderer/overlay/lib/sub-credits.js';
+import { extractCommandPrompt, parseGrantCommand, SubCreditStore } from '../src/renderer/overlay/lib/sub-credits.js';
 
 const require = createRequire(import.meta.url);
 const { ImageGenerator, containsBlockedWord, sanitizePrompt } = require('../src/main/image-gen.js');
@@ -35,12 +35,22 @@ test('toUserNotice extracts Twitch login (not tmi.twitch.tv) and sub/subgift met
   assert.equal(gift.recipientDisplayName, 'Charlie');
 });
 
-test('extractCommandPrompt parses command case-insensitively and ignores empty prompts', () => {
+test('extractCommandPrompt and parseGrantCommand parse chat commands cleanly', () => {
   assert.equal(extractCommandPrompt('!img un chat sur la lune', '!img'), 'un chat sur la lune');
   assert.equal(extractCommandPrompt('!IMG   cyberpunk city  ', '!img'), 'cyberpunk city');
   assert.equal(extractCommandPrompt('!img', '!img'), null);
   assert.equal(extractCommandPrompt('!img   ', '!img'), null);
   assert.equal(extractCommandPrompt('!img2 hello', '!img'), null);
+
+  assert.deepEqual(parseGrantCommand('!imggive @Alice', '!imggive'), { user: 'Alice', count: 1 });
+  assert.deepEqual(parseGrantCommand('!IMGGIVE bob 3', '!imggive'), { user: 'bob', count: 3 });
+  assert.deepEqual(parseGrantCommand('!imggive @charlie 99', '!imggive'), { user: 'charlie', count: 20 });
+  assert.equal(parseGrantCommand('!imggive   ', '!imggive'), null);
+
+  const store = new SubCreditStore();
+  const added = store.grant('@Alice', '@Alice', 'gift', 7, { maxCreditsPerUser: 2, creditLifetime: 600 }, 1000, { ignoreCap: true });
+  assert.equal(added, 7);
+  assert.equal(store.countFor('alice', 1000), 7);
 });
 
 test('SubCreditStore handles sub, direct resub prompt, expiration, and revocation', () => {

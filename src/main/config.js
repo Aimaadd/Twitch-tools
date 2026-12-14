@@ -76,6 +76,7 @@ const DEFAULTS = {
       blockedWords: [],
       skipCommand: '!imgskip',
       clearCommand: '!imgclear',
+      grantCommand: '!imggive',
     },
     spotify: {
       enabled: true,

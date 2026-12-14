@@ -387,6 +387,11 @@
               </label>
             </div>
             <label class="field">
+              <span>Commande modo : donner des crédits</span>
+              <input type="text" data-path="modules.subImage.grantCommand" spellcheck="false" />
+              <small>Ex : <code>!imggive @pseudo</code> ou <code>!imggive @pseudo 3</code></small>
+            </label>
+            <label class="field">
               <span>Mots interdits dans les prompts</span>
               <textarea rows="3" data-path="modules.subImage.blockedWords" data-type="list" spellcheck="false" placeholder="Un mot ou expression par ligne…"></textarea>
               <small>Les prompts contenant l'un de ces mots seront refusés avant génération.</small>
@@ -545,6 +550,11 @@
             <button id="btn-img-sim-sub" class="ghost">Simuler un sub</button>
           </div>
           <h3>Crédits actifs <span id="img-credits-count"></span></h3>
+          <form id="grant-credit-form" class="test-form">
+            <input type="text" id="grant-credit-user" placeholder="Pseudo du viewer…" spellcheck="false" />
+            <input type="number" id="grant-credit-count" class="grant-count" min="1" max="20" value="1" title="Nombre de crédits" />
+            <button type="submit">Donner</button>
+          </form>
           <ul id="img-credits-list" class="queue-list compact"></ul>
           <h3>File d'images <span id="img-queue-count"></span></h3>
           <ul id="img-queue-list" class="queue-list compact"></ul>

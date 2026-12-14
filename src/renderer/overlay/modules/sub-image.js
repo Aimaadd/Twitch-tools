@@ -1,4 +1,4 @@
-import { extractCommandPrompt, REASON_LABELS, SubCreditStore } from '../lib/sub-credits.js';
+import { extractCommandPrompt, parseGrantCommand, REASON_LABELS, SubCreditStore } from '../lib/sub-credits.js';
 
 const MAX_PARALLEL_GENERATIONS = 2;
 const FADE_OUT_MS = 350;
@@ -304,6 +304,20 @@ export default {
       if (granted.length || directPrompt) statusChanged();
     }
 
+    function grantManualCredit(rawUser, rawCount = 1) {
+      if (!cfg) return;
+      const displayName = String(rawUser || '').trim().replace(/^@+/, '');
+      if (!displayName) return;
+      const count = Math.max(1, Math.min(20, Math.floor(Number(rawCount) || 1)));
+      const added = credits.grant(displayName, displayName, 'gift', count, cfg, Date.now(), { ignoreCap: true });
+      if (added > 0) {
+        const cmd = (cfg.command || '!img').trim();
+        const plural = added > 1 ? `${added} images IA` : '1 image IA';
+        toast(`★ ${displayName} (${REASON_LABELS.gift}) : ${plural} ! Tape ${cmd} <prompt>`, 'credit', 8000);
+        statusChanged();
+      }
+    }
+
     function handleMessage(msg) {
       if (!cfg) return;
       const text = msg.text.trim();
@@ -317,6 +331,13 @@ export default {
       if (isMod && cfg.clearCommand && lower === cfg.clearCommand.toLowerCase()) {
         removeItems(() => true);
         return;
+      }
+      if (isMod && cfg.grantCommand) {
+        const granted = parseGrantCommand(text, cfg.grantCommand);
+        if (granted) {
+          grantManualCredit(granted.user, granted.count);
+          return;
+        }
       }
 
       const prompt = extractCommandPrompt(text, cfg.command);
@@ -384,6 +405,8 @@ export default {
               recipientDisplayName: '',
             });
           }
+          case 'image:grant-credit':
+            return grantManualCredit(payload?.user, payload?.count);
           case 'image:revoke-credit':
             if (payload?.login) {
               credits.revokeUser(payload.login);

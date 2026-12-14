@@ -9,6 +9,7 @@ export const REASON_LABELS = {
   subgift: 'Subgift',
   submysterygift: 'Subgifts',
   recipient: 'Sub reçu',
+  gift: 'Offert',
   test: 'Test',
 };
 
@@ -20,6 +21,21 @@ export function extractCommandPrompt(text, command = '!img') {
   if (!lower.startsWith(`${cmd} `)) return null;
   const prompt = trimmed.slice(cmd.length).trim();
   return prompt || null;
+}
+
+export function parseGrantCommand(text, command = '!imggive') {
+  const cmd = String(command || '!imggive').trim().toLowerCase();
+  if (!cmd) return null;
+  const trimmed = String(text || '').trim();
+  const lower = trimmed.toLowerCase();
+  if (!lower.startsWith(`${cmd} `)) return null;
+  const parts = trimmed.slice(cmd.length).trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return null;
+  const user = parts[0].replace(/^@+/, '').trim();
+  if (!user) return null;
+  const rawCount = parts[1] !== undefined ? Number(parts[1]) : 1;
+  const count = Number.isFinite(rawCount) && rawCount >= 1 ? Math.min(20, Math.floor(rawCount)) : 1;
+  return { user, count };
 }
 
 export class SubCreditStore {
@@ -39,13 +55,13 @@ export class SubCreditStore {
     }
   }
 
-  grant(login, displayName, reason, count = 1, cfg = {}, now = Date.now()) {
-    const norm = String(login || '').trim().toLowerCase();
+  grant(login, displayName, reason, count = 1, cfg = {}, now = Date.now(), { ignoreCap = false } = {}) {
+    const norm = String(login || '').trim().replace(/^@+/, '').toLowerCase();
     if (!norm || norm === ANON_GIFTER) return 0;
 
     this.prune(now);
     const list = this.byUser.get(norm) || [];
-    const cap = Number(cfg.maxCreditsPerUser) > 0 ? Number(cfg.maxCreditsPerUser) : Infinity;
+    const cap = ignoreCap ? 50 : Number(cfg.maxCreditsPerUser) > 0 ? Number(cfg.maxCreditsPerUser) : Infinity;
     const lifetimeMs = Math.max(0, Number(cfg.creditLifetime) || 0) * 1000;
     const expiresAt = lifetimeMs > 0 ? now + lifetimeMs : 0;
 
@@ -53,7 +69,7 @@ export class SubCreditStore {
     for (let i = 0; i < toAdd; i++) {
       list.push({
         login: norm,
-        displayName: displayName || norm,
+        displayName: String(displayName || norm).replace(/^@+/, '').trim() || norm,
         reason,
         grantedAt: now,
         expiresAt,

@@ -445,8 +445,16 @@ aside {
 .platform-badge.subgift,
 .platform-badge.submysterygift { background: linear-gradient(135deg, #9146ff, #ff4d94); }
 .platform-badge.recipient { background: #3b82f6; }
+.platform-badge.gift { background: linear-gradient(135deg, #00c853, #00b8d4); }
 .platform-badge.test { background: #3a3a44; }
 .platform-badge.spotify { background: #1db954; color: #0b0b0d; }
+
+.test-form input.grant-count {
+  flex: 0 0 60px;
+  text-align: center;
+  padding-left: 6px;
+  padding-right: 6px;
+}
 
 .spotify-np-row {
   display: flex;

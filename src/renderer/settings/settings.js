@@ -7,6 +7,7 @@ const IMAGE_REASON_LABELS = {
   subgift: 'Subgift',
   submysterygift: 'Subgifts',
   recipient: 'Sub reçu',
+  gift: 'Offert',
   test: 'Test',
 };
 const IMAGE_PROVIDERS = {
@@ -542,6 +543,16 @@ $('#test-image-form').addEventListener('submit', (e) => {
   if (!prompt) return;
   api.command('image:test', { prompt });
   $('#test-image-prompt').value = '';
+});
+
+$('#grant-credit-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const user = $('#grant-credit-user').value.trim().replace(/^@+/, '');
+  const count = Math.max(1, Math.min(20, Number($('#grant-credit-count').value) || 1));
+  if (!user) return;
+  api.command('image:grant-credit', { user, count });
+  $('#grant-credit-user').value = '';
+  $('#grant-credit-count').value = '1';
 });
 
 $('#btn-toggle-apikey').onclick = () => {
