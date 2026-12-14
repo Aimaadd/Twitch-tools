@@ -7,6 +7,7 @@ const IMAGE_REASON_LABELS = {
   subgift: 'Subgift',
   submysterygift: 'Subgifts',
   recipient: 'Sub reçu',
+  points: 'Points de chaîne',
   gift: 'Offert',
   test: 'Test',
 };
@@ -607,6 +608,84 @@ $('#test-spotify-form').addEventListener('submit', (e) => {
   $('#test-spotify-query').value = '';
 });
 
+// --- Updater -----------------------------------------------------------
+
+function renderUpdaterState(state) {
+  if (!state) return;
+  const pillEl = $('#app-version-pill');
+  if (pillEl && state.currentVersion) pillEl.textContent = `v${state.currentVersion}`;
+
+  const statusEl = $('#updater-status');
+  const clsMap = {
+    'up-to-date': 'ok',
+    downloaded: 'ok',
+    available: 'busy',
+    checking: 'busy',
+    downloading: 'busy',
+    error: 'error',
+  };
+  statusEl.className = `ytdlp-status ${clsMap[state.status] || ''}`.trim();
+  statusEl.textContent = state.message || 'Prêt';
+
+  const checkBtn = $('#btn-update-check');
+  const downloadBtn = $('#btn-update-download');
+  const installBtn = $('#btn-update-install');
+
+  checkBtn.disabled = state.status === 'checking' || state.status === 'downloading' || state.status === 'dev';
+  downloadBtn.hidden = state.status !== 'available';
+  installBtn.hidden = state.status !== 'downloaded';
+}
+
+$('#btn-update-check').onclick = () => api.checkForUpdates();
+$('#btn-update-download').onclick = () => api.downloadUpdate();
+$('#btn-update-install').onclick = () => api.installUpdate();
+
+// --- Channel Points Reward Capture -------------------------------------
+
+let capturingTarget = null;
+
+function setCaptureUi(target, statusText = '') {
+  capturingTarget = target;
+  for (const btn of $$('[data-capture-reward]')) {
+    const active = btn.dataset.captureReward === target;
+    btn.classList.toggle('capturing', active);
+    btn.textContent = active ? 'Annuler' : 'Détecter';
+  }
+  for (const label of $$('[data-capture-status]')) {
+    if (label.dataset.captureStatus === target) {
+      label.textContent = statusText || 'En écoute… Utilise ta récompense (avec texte) une fois dans le chat Twitch.';
+    } else if (!target) {
+      if (statusText && label.dataset.lastCaptured === '1') {
+        label.dataset.lastCaptured = '';
+      } else if (!label.textContent.startsWith('✓')) {
+        label.textContent = '';
+      }
+    }
+  }
+}
+
+for (const btn of $$('[data-capture-reward]')) {
+  btn.addEventListener('click', () => {
+    const target = btn.dataset.captureReward;
+    if (capturingTarget === target) {
+      api.command('reward:capture:cancel');
+      setCaptureUi(null);
+    } else {
+      api.command('reward:capture:start', { target });
+      setCaptureUi(target);
+    }
+  });
+}
+
+api.onRewardCaptured((info) => {
+  const target = info?.target;
+  setCaptureUi(null);
+  const label = $(`[data-capture-status="${target}"]`);
+  if (label) {
+    label.textContent = `✓ Récompense détectée (${info.rewardId})${info.user ? ` via ${info.user}` : ''}`;
+  }
+});
+
 // --- Wiring ------------------------------------------------------------
 
 api.onConfig((next) => {
@@ -624,6 +703,7 @@ api.onStatus((status) => {
   renderSpotifyRecent(status);
 });
 api.onSpotifyState(renderSpotifyState);
+api.onUpdaterState(renderUpdaterState);
 api.onYtdlpStatus(renderYtdlp);
 api.onHotkeyErrors(renderHotkeyErrors);
 api.onEditMode(renderEditMode);
@@ -639,6 +719,7 @@ api.onOverlayVisible(renderOverlayVisible);
   renderSubImages(status);
   renderSpotifyRecent(status);
   renderSpotifyState(await api.getSpotifyState());
+  renderUpdaterState(await api.getUpdaterState());
   renderYtdlp(await api.getYtdlpStatus());
   renderHotkeyErrors(await api.getHotkeyErrors());
   renderEditMode(await api.getEditMode());

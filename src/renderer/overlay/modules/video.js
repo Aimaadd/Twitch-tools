@@ -1,5 +1,6 @@
 import { findVideoLinks, parseVideoLink, PLATFORM_LABELS } from '../lib/links.js';
 import { FilePlayer, TikTokEmbedPlayer, YouTubePlayer } from '../lib/players.js';
+import { matchesChannelPointReward, REASON_LABELS, SubCreditStore } from '../lib/sub-credits.js';
 
 const MAX_PARALLEL_DOWNLOADS = 2;
 const START_TIMEOUT_MS = 30_000;
@@ -273,14 +274,66 @@ export default {
       advance();
     }
 
+    const subCredits = new SubCreditStore();
+
+    function handleNotice(notice) {
+      if (!cfg?.subCredits?.enabled) return;
+      const { granted, directPrompt } = subCredits.handleNotice(notice, cfg.subCredits, Date.now(), {
+        extractDirect: (t) => findVideoLinks(t)[0]?.url || null,
+      });
+      if (directPrompt) {
+        const link = parseVideoLink(directPrompt.prompt);
+        if (link && cfg.platforms?.[link.platform]) {
+          enqueue(link, { login: directPrompt.login, displayName: directPrompt.displayName });
+        } else {
+          subCredits.grant(directPrompt.login, directPrompt.displayName, directPrompt.reason, 1, cfg.subCredits);
+        }
+      } else if (granted.length) {
+        const hint = cfg.trigger === 'command' ? ` avec ${(cfg.command || '!video').trim()} <lien>` : '';
+        for (const g of granted) {
+          const plural = g.count > 1 ? `${g.count} vidéos` : '1 vidéo';
+          toast(`▶ ${g.displayName} (${REASON_LABELS[g.reason] || 'Sub'}) : ${plural} ! Poste un lien${hint}`, 'ok');
+        }
+      }
+      if (granted.length || directPrompt) statusChanged();
+    }
+
     function handleChatMessage(msg) {
+      if (!cfg) return;
       const text = msg.text.trim();
       const lower = text.toLowerCase();
       const level = roleLevel(msg.roles);
       const isMod = level >= ROLE_LEVEL.moderator;
+      const user = { login: msg.login, displayName: msg.displayName };
 
       if (isMod && cfg.skipCommand && lower === cfg.skipCommand.toLowerCase()) return skip();
       if (isMod && cfg.clearCommand && lower === cfg.clearCommand.toLowerCase()) return clearQueue();
+
+      // 1. Channel Points redemption (always accepted even if free chat is disabled)
+      if (matchesChannelPointReward(msg, cfg.channelPoints)) {
+        const link = findVideoLinks(text)[0];
+        if (!link || !cfg.platforms?.[link.platform]) {
+          toast(`${user.displayName} : lien vidéo non reconnu (Points de chaîne)`, 'warn');
+          return;
+        }
+        enqueue(link, user);
+        return;
+      }
+
+      // 2. Sub / Gift Sub credit redemption
+      if (cfg.subCredits?.enabled && subCredits.countFor(msg.login) > 0) {
+        const creditLink = findVideoLinks(text)[0];
+        if (creditLink && cfg.platforms?.[creditLink.platform]) {
+          const credit = subCredits.consume(msg.login);
+          if (credit) {
+            enqueue(creditLink, user);
+            return;
+          }
+        }
+      }
+
+      // 3. Classic chat requests
+      if (cfg.chatEnabled === false) return;
 
       let candidate = text;
       if (cfg.trigger === 'command') {
@@ -292,7 +345,6 @@ export default {
       const link = findVideoLinks(candidate)[0];
       if (!link || !cfg.platforms?.[link.platform]) return;
 
-      const user = { login: msg.login, displayName: msg.displayName };
       if (level < (ROLE_LEVEL[cfg.permission] ?? 0)) {
         if (cfg.trigger === 'command') toast(`${user.displayName} : vidéos réservées (${cfg.permission})`, 'warn');
         return;
@@ -337,11 +389,16 @@ export default {
     }
 
     const onMessage = (e) => handleChatMessage(e.detail);
+    const onNotice = (e) => handleNotice(e.detail);
     const onClearChat = (e) => {
       // A timed-out / banned viewer loses their pending and playing requests.
-      if (e.detail.login) removeItems((i) => i.user.login === e.detail.login);
+      if (e.detail.login) {
+        subCredits.revokeUser(e.detail.login);
+        removeItems((i) => i.user.login === e.detail.login);
+      }
     };
     ctx.chat.addEventListener('message', onMessage);
+    ctx.chat.addEventListener('notice', onNotice);
     ctx.chat.addEventListener('clearchat', onClearChat);
 
     return {
@@ -377,10 +434,12 @@ export default {
         return {
           current: current ? { ...describe(current), paused } : null,
           queue: queue.map(describe),
+          credits: subCredits.list(),
         };
       },
       destroy() {
         ctx.chat.removeEventListener('message', onMessage);
+        ctx.chat.removeEventListener('notice', onNotice);
         ctx.chat.removeEventListener('clearchat', onClearChat);
         clearTimeout(startTimer);
         clearTimeout(watchdog);
@@ -388,6 +447,7 @@ export default {
         if (current?.file) ctx.api.releaseMedia(current.file);
         for (const item of queue) if (item.file) ctx.api.releaseMedia(item.file);
         queue.length = 0;
+        subCredits.clear();
         current = null;
         root.replaceChildren();
       },

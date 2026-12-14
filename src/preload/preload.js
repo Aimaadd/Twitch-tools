@@ -41,6 +41,15 @@ contextBridge.exposeInMainWorld('api', {
   spotifyQueue: (query) => ipcRenderer.invoke('spotify:queue', query),
   spotifySkip: () => ipcRenderer.invoke('spotify:skip'),
 
+  getUpdaterState: () => ipcRenderer.invoke('updater:state:get'),
+  onUpdaterState: (cb) => subscribe('updater:state', cb),
+  checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+  downloadUpdate: () => ipcRenderer.invoke('updater:download'),
+  installUpdate: () => ipcRenderer.invoke('updater:install'),
+
+  reportRewardCaptured: (payload) => ipcRenderer.send('reward:captured', payload),
+  onRewardCaptured: (cb) => subscribe('reward:captured', cb),
+
   getYtdlpStatus: () => ipcRenderer.invoke('ytdlp:status'),
   updateYtdlp: () => ipcRenderer.invoke('ytdlp:update'),
   onYtdlpStatus: (cb) => subscribe('ytdlp:status', cb),

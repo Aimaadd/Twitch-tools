@@ -1,4 +1,10 @@
-import { extractCommandPrompt, parseGrantCommand, REASON_LABELS, SubCreditStore } from '../lib/sub-credits.js';
+import {
+  extractCommandPrompt,
+  matchesChannelPointReward,
+  parseGrantCommand,
+  REASON_LABELS,
+  SubCreditStore,
+} from '../lib/sub-credits.js';
 
 const MAX_PARALLEL_GENERATIONS = 2;
 const FADE_OUT_MS = 350;
@@ -338,6 +344,13 @@ export default {
           grantManualCredit(granted.user, granted.count);
           return;
         }
+      }
+
+      if (matchesChannelPointReward(msg, cfg.channelPoints)) {
+        const prompt = extractCommandPrompt(text, cfg.command) || text;
+        if (!prompt) return;
+        enqueue(prompt, { login: msg.login, displayName: msg.displayName }, 'points', { refundable: false });
+        return;
       }
 
       const prompt = extractCommandPrompt(text, cfg.command);

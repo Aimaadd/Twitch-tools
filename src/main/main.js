@@ -15,6 +15,7 @@ const { ImageGenerator } = require('./image-gen');
 const { MediaManager } = require('./media');
 const { startServer } = require('./server');
 const { SpotifyService } = require('./spotify');
+const { UpdaterService } = require('./updater');
 
 // Cross-origin embeds (YouTube, TikTok) must be able to autoplay with sound.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -30,6 +31,7 @@ let config;
 let media;
 let imageGen;
 let spotify;
+let updater;
 let httpServer;
 let origin;
 let overlay;
@@ -232,6 +234,9 @@ function applyConfigChange(before, after) {
   if (!!before.modules?.spotify?.enabled !== !!after.modules?.spotify?.enabled) {
     spotify?.setPollingEnabled(!!after.modules?.spotify?.enabled);
   }
+  if (before.updates?.githubToken !== after.updates?.githubToken) {
+    updater?.setToken(after.updates?.githubToken);
+  }
 }
 
 function registerIpc() {
@@ -288,6 +293,26 @@ function registerIpc() {
     });
   });
   ipcMain.handle('spotify:skip', () => spotify.skip());
+
+  ipcMain.handle('updater:state:get', () => updater.getState());
+  ipcMain.handle('updater:check', () => updater.checkForUpdates());
+  ipcMain.handle('updater:download', () => updater.downloadUpdate());
+  ipcMain.handle('updater:install', () => {
+    quitting = true;
+    cleanupResources();
+    return updater.quitAndInstall();
+  });
+
+  ipcMain.on('reward:captured', (_e, payload) => {
+    const target = payload?.target;
+    const rewardId = String(payload?.rewardId || '').trim();
+    if (!rewardId || !['video', 'subImage', 'spotify'].includes(target)) return;
+    const after = config.patch({
+      modules: { [target]: { channelPoints: { enabled: true, rewardId } } },
+    });
+    broadcast('config:changed', after);
+    sendSettings('reward:captured', { target, rewardId, user: payload?.user || '', text: payload?.text || '' });
+  });
 
   ipcMain.handle('ytdlp:status', () => media.status);
   ipcMain.handle('ytdlp:update', () => media.update());
@@ -393,6 +418,11 @@ app.whenReady().then(async () => {
     authFile: path.join(app.getPath('userData'), 'spotify-auth.json'),
     openExternal: (url) => shell.openExternal(url),
   });
+  updater = new UpdaterService({
+    isPackaged: app.isPackaged,
+    version: app.getVersion(),
+  });
+  updater.setToken(config.get().updates?.githubToken);
   ({ server: httpServer, origin } = await startServer({ rendererRoot: RENDERER_ROOT, mediaRoot: media.mediaDir }));
 
   registerIpc();
@@ -406,6 +436,11 @@ app.whenReady().then(async () => {
 
   spotify.on('state', (s) => broadcast('spotify:state', s));
   spotify.setPollingEnabled(!!config.get().modules.spotify?.enabled);
+
+  updater.on('state', (s) => sendSettings('updater:state', s));
+  if (app.isPackaged) {
+    setTimeout(() => updater.checkForUpdates(), 5000).unref();
+  }
 
   for (const evt of ['display-added', 'display-removed', 'display-metrics-changed']) {
     screen.on(evt, placeOverlay);

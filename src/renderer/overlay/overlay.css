@@ -627,6 +627,10 @@ body.editing .module.dragging .module-frame {
   background: linear-gradient(135deg, #00c853, #00b8d4);
 }
 
+.subimg-badge.points {
+  background: linear-gradient(135deg, #f59e0b, #ef4444);
+}
+
 .subimg-badge.test {
   background: #3a3a44;
 }

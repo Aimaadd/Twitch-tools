@@ -89,6 +89,21 @@
               <button id="btn-reset-layout" class="ghost">Réinitialiser les positions</button>
             </div>
           </div>
+
+          <div class="card">
+            <h2>Mises à jour <span class="pill" id="app-version-pill">v1.1.0</span></h2>
+            <div class="ytdlp-status" id="updater-status">Vérification…</div>
+            <div class="row">
+              <button type="button" id="btn-update-check">Vérifier les mises à jour</button>
+              <button type="button" id="btn-update-download" class="primary" hidden>Télécharger</button>
+              <button type="button" id="btn-update-install" class="primary" hidden>Redémarrer et installer</button>
+            </div>
+            <label class="field">
+              <span>Token GitHub (optionnel — uniquement si le dépôt est privé)</span>
+              <input type="password" data-path="updates.githubToken" placeholder="ghp_… (laisser vide pour un dépôt public)" spellcheck="false" autocomplete="off" />
+              <small>Tu peux aussi mettre à jour et recompiler localement en double-cliquant sur <code>installer.bat</code> dans le dossier du projet.</small>
+            </label>
+          </div>
         </section>
 
         <!-- Chat -->
@@ -165,6 +180,14 @@
 
           <div class="card">
             <h2>Qui peut envoyer des vidéos</h2>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.video.chatEnabled" />
+              <span class="switch"></span>
+              <span>
+                Autoriser via le chat classique
+                <small>Désactive cette option si tu veux réserver les vidéos uniquement aux Points de chaîne et/ou Gift Subs.</small>
+              </span>
+            </label>
             <div class="two-cols">
               <label class="field">
                 <span>Déclenchement</span>
@@ -194,6 +217,55 @@
               <label class="toggle"><input type="checkbox" data-path="modules.video.platforms.tiktok" /><span class="switch"></span><span>TikTok</span></label>
               <label class="toggle"><input type="checkbox" data-path="modules.video.platforms.instagram" /><span class="switch"></span><span>Instagram Reels</span></label>
               <label class="toggle"><input type="checkbox" data-path="modules.video.platforms.x" /><span class="switch"></span><span>X / Twitter</span></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Points de chaîne &amp; Gift Subs (Vidéos)</h2>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.video.channelPoints.enabled" />
+              <span class="switch"></span>
+              <span>
+                Activer via les Points de chaîne Twitch
+                <small>Crée une récompense avec « Demander au viewer de saisir du texte » où le viewer colle son lien vidéo.</small>
+              </span>
+            </label>
+            <label class="field">
+              <span>ID de la récompense (Points de chaîne)</span>
+              <div class="secret-row">
+                <input type="text" data-path="modules.video.channelPoints.rewardId" placeholder="Clique sur Détecter puis utilise ta récompense dans le chat" spellcheck="false" />
+                <button type="button" class="ghost" data-capture-reward="video">Détecter</button>
+              </div>
+              <small data-capture-status="video"></small>
+            </label>
+
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.video.subCredits.enabled" />
+              <span class="switch"></span>
+              <span>
+                Accorder un crédit vidéo sur Sub / Gift Sub
+                <small>Le viewer gagne un crédit et peut poster un lien vidéo même si le chat classique est désactivé.</small>
+              </span>
+            </label>
+            <div class="platforms">
+              <label class="toggle"><input type="checkbox" data-path="modules.video.subCredits.triggers.sub" /><span class="switch"></span><span>Nouveaux subs</span></label>
+              <label class="toggle"><input type="checkbox" data-path="modules.video.subCredits.triggers.resub" /><span class="switch"></span><span>Réabonnements</span></label>
+              <label class="toggle"><input type="checkbox" data-path="modules.video.subCredits.triggers.subgift" /><span class="switch"></span><span>Subgifts individuels</span></label>
+              <label class="toggle"><input type="checkbox" data-path="modules.video.subCredits.triggers.submysterygift" /><span class="switch"></span><span>Gift bombs</span></label>
+            </div>
+            <div class="platforms">
+              <label class="toggle"><input type="checkbox" data-path="modules.video.subCredits.triggers.creditPerGift" /><span class="switch"></span><span>1 crédit par sub offert</span></label>
+              <label class="toggle"><input type="checkbox" data-path="modules.video.subCredits.triggers.rewardRecipient" /><span class="switch"></span><span>Créditer aussi le destinataire</span></label>
+            </div>
+            <div class="two-cols">
+              <label class="field">
+                <span>Validité d'un crédit (secondes)</span>
+                <input type="number" min="0" max="86400" data-path="modules.video.subCredits.creditLifetime" />
+              </label>
+              <label class="field">
+                <span>Crédits max cumulables par viewer</span>
+                <input type="number" min="1" max="50" data-path="modules.video.subCredits.maxCreditsPerUser" />
+              </label>
             </div>
           </div>
 
@@ -311,6 +383,26 @@
             <label class="field" id="img-custom-endpoint-field">
               <span>URL de l'endpoint personnalisé</span>
               <input type="text" data-path="modules.subImage.customEndpoint" placeholder="ex : http://127.0.0.1:8000/v1/images/generations" spellcheck="false" />
+            </label>
+          </div>
+
+          <div class="card">
+            <h2>Points de chaîne (Images IA)</h2>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.subImage.channelPoints.enabled" />
+              <span class="switch"></span>
+              <span>
+                Activer via les Points de chaîne Twitch
+                <small>Crée une récompense avec « Demander au viewer de saisir du texte » où le viewer écrit directement son prompt IA.</small>
+              </span>
+            </label>
+            <label class="field">
+              <span>ID de la récompense (Points de chaîne)</span>
+              <div class="secret-row">
+                <input type="text" data-path="modules.subImage.channelPoints.rewardId" placeholder="Clique sur Détecter puis utilise ta récompense dans le chat" spellcheck="false" />
+                <button type="button" class="ghost" data-capture-reward="subImage">Détecter</button>
+              </div>
+              <small data-capture-status="subImage"></small>
             </label>
           </div>
 
@@ -434,6 +526,14 @@
 
           <div class="card">
             <h2>Demandes de musiques (Chat Twitch)</h2>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.spotify.chatEnabled" />
+              <span class="switch"></span>
+              <span>
+                Autoriser via le chat classique
+                <small>Désactive cette option si tu veux réserver Spotify uniquement aux Points de chaîne et/ou Gift Subs.</small>
+              </span>
+            </label>
             <div class="two-cols">
               <label class="field">
                 <span>Commande chat</span>
@@ -476,6 +576,55 @@
               <span>Commande modo : passer la musique</span>
               <input type="text" data-path="modules.spotify.skipCommand" spellcheck="false" />
             </label>
+          </div>
+
+          <div class="card">
+            <h2>Points de chaîne &amp; Gift Subs (Spotify)</h2>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.spotify.channelPoints.enabled" />
+              <span class="switch"></span>
+              <span>
+                Activer via les Points de chaîne Twitch
+                <small>Crée une récompense avec « Demander au viewer de saisir du texte » où le viewer écrit un titre ou colle un lien Spotify.</small>
+              </span>
+            </label>
+            <label class="field">
+              <span>ID de la récompense (Points de chaîne)</span>
+              <div class="secret-row">
+                <input type="text" data-path="modules.spotify.channelPoints.rewardId" placeholder="Clique sur Détecter puis utilise ta récompense dans le chat" spellcheck="false" />
+                <button type="button" class="ghost" data-capture-reward="spotify">Détecter</button>
+              </div>
+              <small data-capture-status="spotify"></small>
+            </label>
+
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.spotify.subCredits.enabled" />
+              <span class="switch"></span>
+              <span>
+                Accorder un crédit Spotify sur Sub / Gift Sub
+                <small>Le viewer gagne un crédit pour ajouter une musique avec la commande ou un lien, même si le chat classique est désactivé.</small>
+              </span>
+            </label>
+            <div class="platforms">
+              <label class="toggle"><input type="checkbox" data-path="modules.spotify.subCredits.triggers.sub" /><span class="switch"></span><span>Nouveaux subs</span></label>
+              <label class="toggle"><input type="checkbox" data-path="modules.spotify.subCredits.triggers.resub" /><span class="switch"></span><span>Réabonnements</span></label>
+              <label class="toggle"><input type="checkbox" data-path="modules.spotify.subCredits.triggers.subgift" /><span class="switch"></span><span>Subgifts individuels</span></label>
+              <label class="toggle"><input type="checkbox" data-path="modules.spotify.subCredits.triggers.submysterygift" /><span class="switch"></span><span>Gift bombs</span></label>
+            </div>
+            <div class="platforms">
+              <label class="toggle"><input type="checkbox" data-path="modules.spotify.subCredits.triggers.creditPerGift" /><span class="switch"></span><span>1 crédit par sub offert</span></label>
+              <label class="toggle"><input type="checkbox" data-path="modules.spotify.subCredits.triggers.rewardRecipient" /><span class="switch"></span><span>Créditer aussi le destinataire</span></label>
+            </div>
+            <div class="two-cols">
+              <label class="field">
+                <span>Validité d'un crédit (secondes)</span>
+                <input type="number" min="0" max="86400" data-path="modules.spotify.subCredits.creditLifetime" />
+              </label>
+              <label class="field">
+                <span>Crédits max cumulables par viewer</span>
+                <input type="number" min="1" max="50" data-path="modules.spotify.subCredits.maxCreditsPerUser" />
+              </label>
+            </div>
           </div>
 
           <div class="card">
