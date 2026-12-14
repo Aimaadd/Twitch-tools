@@ -294,6 +294,103 @@ function renderSubImages(status) {
   }
 }
 
+function renderSpotifyState(state) {
+  const statusEl = $('#spotify-auth-status');
+  const connectBtn = $('#btn-spotify-connect');
+  const disconnectBtn = $('#btn-spotify-disconnect');
+  const redirectInput = $('#spotify-redirect-uri');
+
+  if (state?.redirectUri && redirectInput) redirectInput.value = state.redirectUri;
+
+  if (state?.connected) {
+    const name = state.user?.displayName || 'Compte connecté';
+    const plan = state.user?.product === 'premium' ? 'Premium' : state.user?.product ? state.user.product : '';
+    const isFree = state.user?.product && state.user.product !== 'premium';
+    statusEl.className = `ytdlp-status ${isFree ? 'busy' : 'ok'}`;
+    statusEl.textContent = isFree
+      ? `Connecté : ${name} (compte gratuit — Premium requis pour la file)`
+      : `Connecté à Spotify : ${name}${plan ? ` (${plan})` : ''}`;
+    connectBtn.textContent = 'Reconnecter Spotify';
+    disconnectBtn.hidden = false;
+  } else if (state?.authState === 'authorizing') {
+    statusEl.className = 'ytdlp-status busy';
+    statusEl.textContent = state.authMessage || 'Connexion en cours dans le navigateur…';
+    connectBtn.textContent = 'Connecter Spotify';
+    disconnectBtn.hidden = true;
+  } else if (state?.authState === 'error') {
+    statusEl.className = 'ytdlp-status error';
+    statusEl.textContent = state.authMessage || 'Erreur de connexion Spotify';
+    connectBtn.textContent = 'Connecter Spotify';
+    disconnectBtn.hidden = true;
+  } else {
+    statusEl.className = 'ytdlp-status';
+    statusEl.textContent = 'Non connecté';
+    connectBtn.textContent = 'Connecter Spotify';
+    disconnectBtn.hidden = true;
+  }
+
+  const np = $('#spotify-now-playing');
+  const pb = state?.playback;
+  if (!state?.connected) {
+    np.className = 'now-playing empty';
+    np.textContent = 'Spotify non connecté';
+  } else if (pb?.track) {
+    np.className = 'now-playing';
+    np.replaceChildren();
+    const row = document.createElement('div');
+    row.className = 'spotify-np-row';
+    if (pb.track.cover) {
+      const img = document.createElement('img');
+      img.className = 'spotify-np-cover';
+      img.src = pb.track.cover;
+      img.alt = '';
+      row.append(img);
+    }
+    const info = document.createElement('div');
+    info.className = 'spotify-np-info';
+    const badge = document.createElement('span');
+    badge.className = 'platform-badge spotify';
+    badge.textContent = pb.playing ? '♫ En lecture' : '⏸ En pause';
+    const title = document.createElement('div');
+    title.className = 'np-title';
+    title.textContent = pb.track.name;
+    const meta = document.createElement('div');
+    meta.className = 'np-meta';
+    meta.textContent = pb.track.artists || pb.track.album || 'Spotify';
+    info.append(badge, title, meta);
+    row.append(info);
+    np.append(row);
+  } else {
+    np.className = 'now-playing empty';
+    np.textContent = 'Rien en lecture sur Spotify';
+  }
+}
+
+function renderSpotifyRecent(status) {
+  const list = $('#spotify-recent-list');
+  const items = status?.spotify?.recent || [];
+  $('#spotify-recent-count').textContent = items.length ? `(${items.length})` : '';
+  list.replaceChildren(
+    ...items.map((item) => {
+      const li = document.createElement('li');
+      const text = document.createElement('span');
+      text.className = 'q-text';
+      text.textContent = item.artists ? `${item.name} — ${item.artists}` : item.name;
+      const user = document.createElement('span');
+      user.className = 'q-user';
+      user.textContent = item.user;
+      li.append(text, user);
+      return li;
+    }),
+  );
+  if (!items.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = 'Aucune demande récente';
+    list.append(li);
+  }
+}
+
 function renderYtdlp(status) {
   const el = $('#ytdlp-status');
   const map = {
@@ -464,6 +561,41 @@ $('#img-provider-select').addEventListener('change', (e) => {
   }
 });
 
+$('#btn-copy-redirect').onclick = async () => {
+  const uri = $('#spotify-redirect-uri').value;
+  try {
+    await navigator.clipboard.writeText(uri);
+    const btn = $('#btn-copy-redirect');
+    btn.textContent = 'Copié !';
+    setTimeout(() => (btn.textContent = 'Copier'), 1500);
+  } catch {
+    $('#spotify-redirect-uri').select();
+  }
+};
+
+$('#btn-spotify-connect').onclick = async () => {
+  const clientId = $('#spotify-client-id').value.trim();
+  if (clientId && clientId !== config?.modules?.spotify?.clientId) {
+    await save('modules.spotify.clientId', clientId);
+  }
+  const res = await api.spotifyConnect(clientId);
+  if (!res?.ok) {
+    const statusEl = $('#spotify-auth-status');
+    statusEl.className = 'ytdlp-status error';
+    statusEl.textContent = res?.message || 'Impossible de lancer la connexion Spotify.';
+  }
+};
+
+$('#btn-spotify-disconnect').onclick = () => api.spotifyDisconnect();
+$('#btn-spotify-skip').onclick = () => api.command('spotify:skip');
+$('#test-spotify-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const query = $('#test-spotify-query').value.trim();
+  if (!query) return;
+  api.command('spotify:enqueue', { query });
+  $('#test-spotify-query').value = '';
+});
+
 // --- Wiring ------------------------------------------------------------
 
 api.onConfig((next) => {
@@ -478,7 +610,9 @@ api.onStatus((status) => {
   renderChatStatus(status);
   renderQueue(status);
   renderSubImages(status);
+  renderSpotifyRecent(status);
 });
+api.onSpotifyState(renderSpotifyState);
 api.onYtdlpStatus(renderYtdlp);
 api.onHotkeyErrors(renderHotkeyErrors);
 api.onEditMode(renderEditMode);
@@ -492,6 +626,8 @@ api.onOverlayVisible(renderOverlayVisible);
   renderChatStatus(status);
   renderQueue(status);
   renderSubImages(status);
+  renderSpotifyRecent(status);
+  renderSpotifyState(await api.getSpotifyState());
   renderYtdlp(await api.getYtdlpStatus());
   renderHotkeyErrors(await api.getHotkeyErrors());
   renderEditMode(await api.getEditMode());

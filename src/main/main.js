@@ -8,11 +8,13 @@ const {
   ipcMain,
   nativeImage,
   screen,
+  shell,
 } = require('electron');
 const { ConfigStore } = require('./config');
 const { ImageGenerator } = require('./image-gen');
 const { MediaManager } = require('./media');
 const { startServer } = require('./server');
+const { SpotifyService } = require('./spotify');
 
 // Cross-origin embeds (YouTube, TikTok) must be able to autoplay with sound.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -27,6 +29,7 @@ const RENDERER_ROOT = path.join(__dirname, '..', 'renderer');
 let config;
 let media;
 let imageGen;
+let spotify;
 let origin;
 let overlay;
 let settingsWin;
@@ -183,6 +186,8 @@ function runCommand(name, payload) {
       return setEditMode(!editMode);
     case 'overlay:toggle':
       return setOverlayVisible(!overlayVisible);
+    case 'spotify:skip':
+      return spotify?.skip();
     default:
       return sendOverlay('command', name, payload);
   }
@@ -198,6 +203,7 @@ function registerHotkeys() {
     skipVideo: () => runCommand('video:skip'),
     pauseVideo: () => runCommand('video:pause'),
     skipImage: () => runCommand('image:skip'),
+    skipSpotify: () => runCommand('spotify:skip'),
   };
   for (const [key, handler] of Object.entries(bindings)) {
     const accel = (hotkeys[key] || '').trim();
@@ -217,6 +223,9 @@ function applyConfigChange(before, after) {
     overlay.setContentProtection(!!after.display.hideFromCapture);
   }
   if (JSON.stringify(before.hotkeys) !== JSON.stringify(after.hotkeys)) registerHotkeys();
+  if (!!before.modules?.spotify?.enabled !== !!after.modules?.spotify?.enabled) {
+    spotify?.setPollingEnabled(!!after.modules?.spotify?.enabled);
+  }
 }
 
 function registerIpc() {
@@ -258,6 +267,22 @@ function registerIpc() {
     return imageGen.generate(prompt, config.get().modules.subImage);
   });
   ipcMain.on('image:release', (_e, file) => imageGen.release(file));
+
+  ipcMain.handle('spotify:state:get', () => spotify.getState());
+  ipcMain.handle('spotify:auth:start', (_e, clientId) => {
+    const id = String(clientId || config.get().modules.spotify?.clientId || '').trim();
+    return spotify.startAuth(id);
+  });
+  ipcMain.handle('spotify:auth:disconnect', () => spotify.disconnect());
+  ipcMain.handle('spotify:queue', (_e, query) => {
+    const s = config.get().modules.spotify || {};
+    return spotify.queueTrack(query, {
+      maxDuration: Number(s.maxDuration) || 0,
+      allowExplicit: s.allowExplicit !== false,
+    });
+  });
+  ipcMain.handle('spotify:skip', () => spotify.skip());
+
   ipcMain.handle('ytdlp:status', () => media.status);
   ipcMain.handle('ytdlp:update', () => media.update());
   ipcMain.handle('hotkeys:errors', () => hotkeyErrors);
@@ -308,6 +333,7 @@ function refreshTrayMenu() {
       },
       { label: 'Passer la vidéo', accelerator: hotkeys.skipVideo, click: () => runCommand('video:skip') },
       { label: "Passer l'image IA", accelerator: hotkeys.skipImage, click: () => runCommand('image:skip') },
+      { label: 'Passer la musique Spotify', accelerator: hotkeys.skipSpotify, click: () => runCommand('spotify:skip') },
       { type: 'separator' },
       { label: 'Quitter', click: () => app.quit() },
     ]),
@@ -327,6 +353,10 @@ app.whenReady().then(async () => {
   config = new ConfigStore();
   media = new MediaManager();
   imageGen = new ImageGenerator({ mediaDir: media.mediaDir });
+  spotify = new SpotifyService({
+    authFile: path.join(app.getPath('userData'), 'spotify-auth.json'),
+    openExternal: (url) => shell.openExternal(url),
+  });
   ({ origin } = await startServer({ rendererRoot: RENDERER_ROOT, mediaRoot: media.mediaDir }));
 
   registerIpc();
@@ -337,6 +367,9 @@ app.whenReady().then(async () => {
 
   media.on('status', (s) => sendSettings('ytdlp:status', s));
   media.ensureInstalled();
+
+  spotify.on('state', (s) => broadcast('spotify:state', s));
+  spotify.setPollingEnabled(!!config.get().modules.spotify?.enabled);
 
   for (const evt of ['display-added', 'display-removed', 'display-metrics-changed']) {
     screen.on(evt, placeOverlay);
@@ -362,5 +395,6 @@ app.on('before-quit', () => {
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
+  spotify?.destroy();
   media?.clearMedia();
 });

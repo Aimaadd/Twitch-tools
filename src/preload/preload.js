@@ -33,6 +33,14 @@ contextBridge.exposeInMainWorld('api', {
   releaseMedia: (file) => ipcRenderer.send('media:release', file),
   generateImage: (prompt) => ipcRenderer.invoke('image:generate', prompt),
   releaseImage: (file) => ipcRenderer.send('image:release', file),
+
+  getSpotifyState: () => ipcRenderer.invoke('spotify:state:get'),
+  onSpotifyState: (cb) => subscribe('spotify:state', cb),
+  spotifyConnect: (clientId) => ipcRenderer.invoke('spotify:auth:start', clientId),
+  spotifyDisconnect: () => ipcRenderer.invoke('spotify:auth:disconnect'),
+  spotifyQueue: (query) => ipcRenderer.invoke('spotify:queue', query),
+  spotifySkip: () => ipcRenderer.invoke('spotify:skip'),
+
   getYtdlpStatus: () => ipcRenderer.invoke('ytdlp:status'),
   updateYtdlp: () => ipcRenderer.invoke('ytdlp:update'),
   onYtdlpStatus: (cb) => subscribe('ytdlp:status', cb),

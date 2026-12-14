@@ -7,6 +7,7 @@ Overlay Twitch modulable en Electron, toujours au premier plan par-dessus les je
 - **Chat Twitch anonyme** : lecture en temps réel via IRC sans mot de passe ni token OAuth, badges, emotes tierces, filtrage des bots et des commandes.
 - **Lecteur vidéo du chat** : détection automatique de liens (ou via commande `!video`), file d'attente, limites par utilisateur, cooldown, contrôle du volume et téléchargement local temporaire via `yt-dlp` (installé automatiquement dans `userData`).
 - **Images IA (Subs & Subgifts)** : lorsqu'un viewer s'abonne ou offre un sub, il reçoit un crédit pour générer une image via `!img <prompt>` (Pollinations, OpenAI, Google Gemini/Imagen ou endpoint personnalisé) affichée 25 secondes sur l'overlay avec barre de compte à rebours et modération.
+- **Spotify (Mini-Player + File d'attente chat)** : affiche en direct la musique Spotify en cours (pochette, titre, artiste, barre de progression, pseudo du viewer) et permet au chat d'ajouter des chansons à la file via `!sr <titre ou lien Spotify>` (OAuth PKCE, compte Spotify Premium requis).
 - **Overlay modulable** : déplacement et redimensionnement visuel des modules en mode édition, positions sauvegardées en fractions d'écran (adaptatif au DPI / multi-écrans), masquage possible de la capture (OBS/Discord).
 - **Icône dans la zone de notification (Tray)** et fenêtre de réglages dédiée.
 
@@ -38,6 +39,7 @@ Génère un exécutable portable autonome dans `dist/Twitch Overlay.exe` (lancem
 
 | Action | Raccourci |
 | --- | --- |
+| Passer la musique Spotify | `Ctrl + Shift + F7` |
 | Passer l'image IA en cours | `Ctrl + Shift + F8` |
 | Activer / quitter le mode édition | `Ctrl + Shift + F9` |
 | Afficher / masquer l'overlay | `Ctrl + Shift + F10` |
@@ -55,11 +57,12 @@ src/
 │   ├── config.js        # Persistance de la configuration (userData/config.json)
 │   ├── image-gen.js     # Génération d'images IA multi-fournisseurs (Pollinations, OpenAI, Gemini, Custom)
 │   ├── media.js         # Gestion et mise à jour de yt-dlp + résolution des médias
-│   └── server.js        # Serveur HTTP local (127.0.0.1) pour le renderer et les médias
+│   ├── server.js        # Serveur HTTP local (127.0.0.1) pour le renderer et les médias
+│   └── spotify.js       # OAuth PKCE Spotify, polling de lecture en cours, recherche & ajout à la file
 ├── preload/
 │   └── preload.js       # Passerelle IPC sécurisée (contextBridge)
 └── renderer/
-    ├── overlay/         # Fenêtre overlay transparente, éditeur de layout et modules (chat, video, subImage)
+    ├── overlay/         # Fenêtre overlay transparente, éditeur de layout et modules (chat, video, subImage, spotify)
     └── settings/        # Fenêtre de configuration
 ```
 
