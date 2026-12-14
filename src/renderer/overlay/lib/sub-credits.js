@@ -9,9 +9,17 @@ export const REASON_LABELS = {
   subgift: 'Subgift',
   submysterygift: 'Subgifts',
   recipient: 'Sub reçu',
+  points: 'Points de chaîne',
   gift: 'Offert',
   test: 'Test',
 };
+
+export function matchesChannelPointReward(msg, channelPointsCfg) {
+  if (!channelPointsCfg?.enabled) return false;
+  const wanted = String(channelPointsCfg.rewardId || '').trim().toLowerCase();
+  const got = String(msg?.customRewardId || '').trim().toLowerCase();
+  return !!(wanted && got && wanted === got);
+}
 
 export function extractCommandPrompt(text, command = '!img') {
   const cmd = String(command || '!img').trim().toLowerCase();
@@ -127,7 +135,7 @@ export class SubCreditStore {
    * Processes a Twitch USERNOTICE event and grants credits according to config.
    * Returns `{ granted: Array<{ login, displayName, reason, count }>, directPrompt }`.
    */
-  handleNotice(notice, cfg = {}, now = Date.now()) {
+  handleNotice(notice, cfg = {}, now = Date.now(), { extractDirect = null } = {}) {
     this.prune(now);
     const triggers = cfg.triggers || {};
     const msgId = notice?.msgId || '';
@@ -158,9 +166,9 @@ export class SubCreditStore {
       }
     }
 
-    // If a sub/resub notice already contains `!img <prompt>`, consume 1 credit immediately.
+    // If a sub/resub notice already contains a valid direct payload (e.g. `!img ...`), consume 1 credit immediately.
     if ((msgId === 'sub' || msgId === 'resub') && granted.length > 0 && notice.text) {
-      const prompt = extractCommandPrompt(notice.text, cfg.command);
+      const prompt = extractDirect ? extractDirect(notice.text) : extractCommandPrompt(notice.text, cfg.command);
       if (prompt) {
         const credit = this.consume(notice.login, now);
         if (credit) {

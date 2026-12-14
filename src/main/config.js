@@ -20,6 +20,9 @@ const DEFAULTS = {
     skipImage: 'Control+Shift+F8',
     skipSpotify: 'Control+Shift+F7',
   },
+  updates: {
+    githubToken: '',
+  },
   modules: {
     chat: {
       enabled: true,
@@ -36,10 +39,25 @@ const DEFAULTS = {
     video: {
       enabled: true,
       rect: { x: 0.62, y: 0.04, w: 0.36, h: 0.5 },
+      chatEnabled: true,
       trigger: 'link',
       command: '!video',
       permission: 'everyone',
       platforms: { youtube: true, tiktok: true, instagram: true, x: true },
+      channelPoints: { enabled: false, rewardId: '' },
+      subCredits: {
+        enabled: false,
+        creditLifetime: 600,
+        maxCreditsPerUser: 5,
+        triggers: {
+          sub: false,
+          resub: false,
+          subgift: true,
+          submysterygift: true,
+          creditPerGift: true,
+          rewardRecipient: false,
+        },
+      },
       maxDuration: 180,
       volume: 50,
       maxQueue: 15,
@@ -63,6 +81,7 @@ const DEFAULTS = {
       creditLifetime: 600,
       maxQueue: 10,
       maxCreditsPerUser: 5,
+      channelPoints: { enabled: false, rewardId: '' },
       triggers: {
         sub: true,
         resub: true,
@@ -82,9 +101,24 @@ const DEFAULTS = {
       enabled: true,
       rect: { x: 0.01, y: 0.87, w: 0.24, h: 0.11 },
       clientId: '',
+      chatEnabled: true,
       command: '!sr',
       allowDirectLinks: false,
       permission: 'everyone',
+      channelPoints: { enabled: false, rewardId: '' },
+      subCredits: {
+        enabled: false,
+        creditLifetime: 600,
+        maxCreditsPerUser: 5,
+        triggers: {
+          sub: false,
+          resub: false,
+          subgift: true,
+          submysterygift: true,
+          creditPerGift: true,
+          rewardRecipient: false,
+        },
+      },
       maxDuration: 420,
       userCooldown: 60,
       allowExplicit: true,

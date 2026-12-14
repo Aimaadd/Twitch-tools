@@ -1,13 +1,15 @@
 {
   "name": "twitch-tools",
   "productName": "Twitch Overlay",
-  "version": "1.0.0",
-  "description": "Overlay Twitch modulable, toujours au premier plan : chat par-dessus les jeux et vidéos envoyées par le chat.",
+  "version": "1.1.0",
+  "description": "Overlay Twitch modulable, toujours au premier plan : chat, vidéos, images IA et Spotify.",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
     "test": "node --test",
     "build": "electron-builder --win portable",
+    "build:installer": "electron-builder --win nsis",
+    "build:all": "electron-builder --win portable nsis",
     "build:dir": "electron-builder --win dir",
     "icon": "node scripts/generate-icon.js"
   },
@@ -25,9 +27,22 @@
       "src/**/*",
       "package.json"
     ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Aimaadd",
+        "repo": "Twitch-tools"
+      }
+    ],
     "win": {
       "icon": "assets/icon.ico",
       "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
         {
           "target": "portable",
           "arch": [
@@ -36,6 +51,14 @@
         }
       ]
     },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Twitch Overlay",
+      "artifactName": "${productName} Setup ${version}.${ext}"
+    },
     "portable": {
       "artifactName": "${productName}.exe"
     }
@@ -43,5 +66,8 @@
   "devDependencies": {
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

@@ -158,11 +158,29 @@ window.addEventListener('resize', () => {
   renderToolbar();
 });
 
+let rewardCaptureTarget = null;
+
+chat.addEventListener('message', (e) => {
+  if (!rewardCaptureTarget) return;
+  const rewardId = e.detail?.customRewardId;
+  if (!rewardId) return;
+  const target = rewardCaptureTarget;
+  rewardCaptureTarget = null;
+  api.reportRewardCaptured({
+    target,
+    rewardId,
+    user: e.detail.displayName || e.detail.login || '',
+    text: e.detail.text || '',
+  });
+});
+
 api.onConfig(applyConfig);
 api.onEditMode(setEditMode);
 api.onOverlayVisible((visible) => document.body.classList.toggle('overlay-hidden', !visible));
 api.onCommand((name, payload) => {
-  if (name.startsWith('video:')) instances.get('video')?.command(name, payload);
+  if (name === 'reward:capture:start') rewardCaptureTarget = payload?.target || null;
+  else if (name === 'reward:capture:cancel') rewardCaptureTarget = null;
+  else if (name.startsWith('video:')) instances.get('video')?.command(name, payload);
   else if (name.startsWith('image:')) instances.get('subImage')?.command(name, payload);
   else if (name.startsWith('spotify:')) instances.get('spotify')?.command(name, payload);
 });

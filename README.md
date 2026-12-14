@@ -5,11 +5,11 @@ Overlay Twitch modulable en Electron, toujours au premier plan par-dessus les je
 ## Fonctionnalités
 
 - **Chat Twitch anonyme** : lecture en temps réel via IRC sans mot de passe ni token OAuth, badges, emotes tierces, filtrage des bots et des commandes.
-- **Lecteur vidéo du chat** : détection automatique de liens (ou via commande `!video`), file d'attente, limites par utilisateur, cooldown, contrôle du volume et téléchargement local temporaire via `yt-dlp` (installé automatiquement dans `userData`).
-- **Images IA (Subs & Subgifts)** : lorsqu'un viewer s'abonne ou offre un sub, il reçoit un crédit pour générer une image via `!img <prompt>` (Pollinations, OpenAI, Google Gemini/Imagen ou endpoint personnalisé) affichée 25 secondes sur l'overlay avec barre de compte à rebours et modération.
-- **Spotify (Mini-Player + File d'attente chat)** : affiche en direct la musique Spotify en cours (pochette, titre, artiste, barre de progression, pseudo du viewer) et permet au chat d'ajouter des chansons à la file via `!sr <titre ou lien Spotify>` (OAuth PKCE, compte Spotify Premium requis).
+- **Lecteur vidéo du chat** : YouTube/Shorts, TikTok, Instagram Reels, X — déclenchable via chat libre, **Points de chaîne Twitch** (détection en 1 clic) ou **crédits Sub / Gift Sub**, avec gestion auto de `yt-dlp`.
+- **Images IA (Subs, Gift Subs & Points de chaîne)** : génération d'image affichée **25 secondes** via `!img <prompt>` (crédits Sub / Gift Sub / don manuel `!imggive`) ou directement via **Points de chaîne** (Pollinations, OpenAI, Google Gemini/Imagen, Custom).
+- **Spotify (Mini-Player + File d'attente)** : affiche en direct la musique Spotify en cours et permet d'ajouter des chansons via chat (`!sr`), **Points de chaîne** ou **crédits Sub / Gift Sub** (OAuth PKCE, compte Spotify Premium requis).
 - **Overlay modulable** : déplacement et redimensionnement visuel des modules en mode édition, positions sauvegardées en fractions d'écran (adaptatif au DPI / multi-écrans), masquage possible de la capture (OBS/Discord).
-- **Icône dans la zone de notification (Tray)** et fenêtre de réglages dédiée.
+- **Installeur Windows & mises à jour automatiques** : lanceur local `installer.bat` (mise à jour Git + compilation `.exe`), installeur Windows NSIS (`Twitch Overlay Setup.exe`) et auto-updater via GitHub Releases (`electron-updater`).
 
 ## Prérequis
 
@@ -23,14 +23,14 @@ npm install
 npm start
 ```
 
-## Générer l'exécutable Windows (`.exe`)
+## Installeur, mises à jour & génération des `.exe`
 
-```bash
-npm run build
-```
+Double-cliquez sur **`installer.bat`** à la racine du projet pour ouvrir le menu guidé (mettre à jour depuis Git, installer les dépendances, lancer les tests, créer le `.exe` portable et l'installeur Windows `Setup`, ou créer un raccourci Bureau).
 
-Génère un exécutable portable autonome dans `dist/Twitch Overlay.exe` (lancement en un clic, sans installation) ainsi que la version décompressée dans `dist/win-unpacked/Twitch Overlay.exe`.
-
+Commandes npm équivalentes :
+- `npm run build` : génère le `.exe` portable autonome (`dist/Twitch Overlay.exe`)
+- `npm run build:installer` : génère l'installeur Windows NSIS (`dist/Twitch Overlay Setup <version>.exe`)
+- `npm run build:all` : génère les deux (`portable` + `nsis`)
 - `npm run build:dir` : build rapide non compressé dans `dist/win-unpacked/`
 - `npm run icon` : régénère `assets/icon.ico` depuis `scripts/generate-icon.js`
 - `npm test` : lance les tests unitaires Node
@@ -46,7 +46,7 @@ Génère un exécutable portable autonome dans `dist/Twitch Overlay.exe` (lancem
 | Passer la vidéo en cours | `Ctrl + Shift + F11` |
 | Pause / lecture vidéo | `Ctrl + Shift + F12` |
 
-Tous les raccourcis et options sont personnalisables depuis la fenêtre **Réglages** (clic sur l'icône dans la barre des tâches).
+Tous les raccourcis et options sont personnalisables depuis la fenêtre **Réglages**.
 
 ## Architecture
 
@@ -58,7 +58,8 @@ src/
 │   ├── image-gen.js     # Génération d'images IA multi-fournisseurs (Pollinations, OpenAI, Gemini, Custom)
 │   ├── media.js         # Gestion et mise à jour de yt-dlp + résolution des médias
 │   ├── server.js        # Serveur HTTP local (127.0.0.1) pour le renderer et les médias
-│   └── spotify.js       # OAuth PKCE Spotify, polling de lecture en cours, recherche & ajout à la file
+│   ├── spotify.js       # OAuth PKCE Spotify, polling de lecture en cours, recherche & ajout à la file
+│   └── updater.js       # Mises à jour automatiques via GitHub Releases (electron-updater)
 ├── preload/
 │   └── preload.js       # Passerelle IPC sécurisée (contextBridge)
 └── renderer/

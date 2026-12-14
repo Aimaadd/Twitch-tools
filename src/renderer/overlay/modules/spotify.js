@@ -4,6 +4,7 @@ import {
   roleLevel,
   SpotifyRequestTracker,
 } from '../lib/spotify-requests.js';
+import { matchesChannelPointReward, REASON_LABELS, SubCreditStore } from '../lib/sub-credits.js';
 
 const ERROR_LABELS = {
   not_connected: 'Spotify non connecté (voir Réglages)',
@@ -155,23 +156,34 @@ export default {
       }
     }
 
-    async function enqueueQuery(query, user, { isMod = false } = {}) {
+    const subCredits = new SubCreditStore();
+
+    async function enqueueQuery(query, user, { isMod = false, bypassDuplicate = false, creditToRefund = null } = {}) {
+      const refund = () => {
+        if (creditToRefund && cfg?.subCredits) {
+          subCredits.grant(user.login, user.displayName, creditToRefund.reason, 1, cfg.subCredits);
+        }
+      };
+
       if (!spotifyState?.connected) {
+        refund();
         toast(ERROR_LABELS.not_connected, 'warn');
-        return;
+        return false;
       }
 
       const directIdMatch = /(?:track\/|spotify:track:)([A-Za-z0-9]{22})/i.exec(query);
-      if (!isMod && directIdMatch && tracker.isDuplicate(directIdMatch[1], spotifyState?.playback?.track?.id)) {
+      if (!isMod && !bypassDuplicate && directIdMatch && tracker.isDuplicate(directIdMatch[1], spotifyState?.playback?.track?.id)) {
+        refund();
         toast(`${user.displayName} : ce morceau vient déjà d'être demandé`, 'warn');
-        return;
+        return false;
       }
 
       const res = await ctx.api.spotifyQueue(query);
       if (!res?.ok) {
+        refund();
         const label = ERROR_LABELS[res?.error] || res?.detail || 'erreur';
         toast(`Spotify (${user.displayName}) : ${label}`, 'error');
-        return;
+        return false;
       }
 
       const { track } = res;
@@ -180,6 +192,28 @@ export default {
       const artistSuffix = track.artists ? ` — ${track.artists}` : '';
       toast(`♫ ${user.displayName} a ajouté « ${track.name}${artistSuffix} »`, 'ok');
       ctx.statusChanged();
+      return true;
+    }
+
+    function handleNotice(notice) {
+      if (!cfg?.subCredits?.enabled) return;
+      const { granted, directPrompt } = subCredits.handleNotice(notice, cfg.subCredits, Date.now(), {
+        extractDirect: (t) => extractSpotifyQuery(t, { command: cfg.command, allowDirectLinks: true }),
+      });
+      if (directPrompt) {
+        enqueueQuery(
+          directPrompt.prompt,
+          { login: directPrompt.login, displayName: directPrompt.displayName },
+          { bypassDuplicate: true, creditToRefund: directPrompt },
+        );
+      } else if (granted.length) {
+        const cmd = (cfg.command || '!sr').trim();
+        for (const g of granted) {
+          const plural = g.count > 1 ? `${g.count} musiques Spotify` : '1 musique Spotify';
+          toast(`♫ ${g.displayName} (${REASON_LABELS[g.reason] || 'Sub'}) : ${plural} ! Tape ${cmd} <titre ou lien>`, 'ok');
+        }
+      }
+      if (granted.length || directPrompt) ctx.statusChanged();
     }
 
     async function handleChatMessage(msg) {
@@ -187,6 +221,7 @@ export default {
       const text = msg.text.trim();
       const lower = text.toLowerCase();
       const isMod = roleLevel(msg.roles) >= 3;
+      const user = { login: msg.login, displayName: msg.displayName };
 
       if (isMod && cfg.skipCommand && lower === cfg.skipCommand.toLowerCase()) {
         const res = await ctx.api.spotifySkip();
@@ -195,13 +230,35 @@ export default {
         return;
       }
 
+      // 1. Channel Points redemption (always accepted even if free chat is disabled)
+      if (matchesChannelPointReward(msg, cfg.channelPoints)) {
+        const query = extractSpotifyQuery(text, { command: cfg.command, allowDirectLinks: true }) || text;
+        if (!query) return;
+        await enqueueQuery(query, user, { bypassDuplicate: true });
+        return;
+      }
+
+      // 2. Sub / Gift Sub credit redemption
+      if (cfg.subCredits?.enabled && subCredits.countFor(msg.login) > 0) {
+        const creditQuery = extractSpotifyQuery(text, { command: cfg.command, allowDirectLinks: true });
+        if (creditQuery) {
+          const credit = subCredits.consume(msg.login);
+          if (credit) {
+            await enqueueQuery(creditQuery, user, { bypassDuplicate: true, creditToRefund: credit });
+            return;
+          }
+        }
+      }
+
+      // 3. Classic chat requests
+      if (cfg.chatEnabled === false) return;
+
       const query = extractSpotifyQuery(text, {
         command: cfg.command,
         allowDirectLinks: !!cfg.allowDirectLinks,
       });
       if (!query) return;
 
-      const user = { login: msg.login, displayName: msg.displayName };
       if (!canRequestSpotify(msg.roles, cfg.permission)) {
         toast(`${user.displayName} : demandes Spotify réservées (${cfg.permission})`, 'warn');
         return;
@@ -217,7 +274,13 @@ export default {
     }
 
     const onMessage = (e) => handleChatMessage(e.detail);
+    const onNotice = (e) => handleNotice(e.detail);
+    const onClearChat = (e) => {
+      if (e.detail.login) subCredits.revokeUser(e.detail.login);
+    };
     ctx.chat.addEventListener('message', onMessage);
+    ctx.chat.addEventListener('notice', onNotice);
+    ctx.chat.addEventListener('clearchat', onClearChat);
 
     const unsubState = ctx.api.onSpotifyState((next) => {
       spotifyState = next;
@@ -249,13 +312,17 @@ export default {
       getStatus() {
         return {
           recent: tracker.getRecent(),
+          credits: subCredits.list(),
         };
       },
       destroy() {
         ctx.chat.removeEventListener('message', onMessage);
+        ctx.chat.removeEventListener('notice', onNotice);
+        ctx.chat.removeEventListener('clearchat', onClearChat);
         unsubState?.();
         clearInterval(tickTimer);
         tracker.clear();
+        subCredits.clear();
         root.replaceChildren();
       },
     };

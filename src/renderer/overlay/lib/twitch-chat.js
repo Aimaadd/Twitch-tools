@@ -68,6 +68,7 @@ function toChatMessage(irc) {
     emotes: t.emotes || '',
     badges,
     userId: t['user-id'] || '',
+    customRewardId: t['custom-reward-id'] || '',
     roles: {
       broadcaster: has('broadcaster'),
       moderator: has('moderator') || t.mod === '1',
