@@ -21,6 +21,17 @@ npm install
 npm start
 ```
 
+## Générer l'exécutable Windows (`.exe`)
+
+```bash
+npm run build
+```
+
+Génère un exécutable portable autonome dans `dist/Twitch Overlay.exe` (lancement en un clic, sans installation) ainsi que la version décompressée dans `dist/win-unpacked/Twitch Overlay.exe`.
+
+- `npm run build:dir` : build rapide non compressé dans `dist/win-unpacked/`
+- `npm run icon` : régénère `assets/icon.ico` depuis `scripts/generate-icon.js`
+
 ## Raccourcis clavier par défaut
 
 | Action | Raccourci |
