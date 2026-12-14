@@ -54,7 +54,8 @@ function toChatMessage(irc) {
     text = actionMatch[1];
     action = true;
   }
-  const login = (irc.prefix.split('!')[0] || t.login || '').toLowerCase();
+  const prefixLogin = irc.prefix.includes('!') ? irc.prefix.split('!')[0] : '';
+  const login = (t.login || prefixLogin).toLowerCase();
   const badges = parseBadges(t.badges);
   const has = (set) => badges.some((b) => b.set === set);
   return {
@@ -74,6 +75,22 @@ function toChatMessage(irc) {
       subscriber: has('subscriber') || has('founder') || t.subscriber === '1',
     },
     timestamp: Number(t['tmi-sent-ts']) || Date.now(),
+  };
+}
+
+export function toUserNotice(irc) {
+  const t = irc.tags;
+  const msg = toChatMessage({ ...irc, params: [irc.params[0], irc.params[1] || ''] });
+  return {
+    ...msg,
+    system: t['system-msg'] || '',
+    msgId: t['msg-id'] || '',
+    originId: t['msg-param-origin-id'] || '',
+    massGiftCount: Number(t['msg-param-mass-gift-count']) || 0,
+    recipientLogin: (t['msg-param-recipient-user-name'] || '').toLowerCase(),
+    recipientDisplayName: t['msg-param-recipient-display-name'] || t['msg-param-recipient-user-name'] || '',
+    subPlan: t['msg-param-sub-plan'] || '',
+    months: Number(t['msg-param-cumulative-months'] || t['msg-param-months']) || 1,
   };
 }
 
@@ -168,9 +185,7 @@ export class TwitchChat extends EventTarget {
         this.emit('message', toChatMessage(irc));
         break;
       case 'USERNOTICE': {
-        const system = irc.tags['system-msg'] || '';
-        const msg = toChatMessage({ ...irc, params: [irc.params[0], irc.params[1] || ''] });
-        this.emit('notice', { ...msg, system });
+        this.emit('notice', toUserNotice(irc));
         break;
       }
       case 'CLEARCHAT':

@@ -6,6 +6,7 @@
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
+    "test": "node --test",
     "build": "electron-builder --win portable",
     "build:dir": "electron-builder --win dir",
     "icon": "node scripts/generate-icon.js"

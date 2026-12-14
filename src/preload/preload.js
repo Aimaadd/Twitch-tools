@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('api', {
 
   resolveMedia: (url) => ipcRenderer.invoke('media:resolve', url),
   releaseMedia: (file) => ipcRenderer.send('media:release', file),
+  generateImage: (prompt) => ipcRenderer.invoke('image:generate', prompt),
+  releaseImage: (file) => ipcRenderer.send('image:release', file),
   getYtdlpStatus: () => ipcRenderer.invoke('ytdlp:status'),
   updateYtdlp: () => ipcRenderer.invoke('ytdlp:update'),
   onYtdlpStatus: (cb) => subscribe('ytdlp:status', cb),
