@@ -30,10 +30,12 @@ let config;
 let media;
 let imageGen;
 let spotify;
+let httpServer;
 let origin;
 let overlay;
 let settingsWin;
 let tray;
+let topmostTimer;
 let quitting = false;
 let editMode = false;
 let overlayVisible = true;
@@ -108,6 +110,10 @@ function createOverlay() {
     placeOverlay();
     overlay.showInactive();
   });
+  overlay.on('closed', () => {
+    overlay = null;
+    if (!quitting) quitAll();
+  });
   overlay.loadURL(`${origin}/overlay/`);
 }
 
@@ -134,7 +140,7 @@ function createSettings() {
   settingsWin.on('close', (e) => {
     if (!quitting) {
       e.preventDefault();
-      settingsWin.hide();
+      quitAll();
     }
   });
   settingsWin.once('ready-to-show', () => settingsWin.show());
@@ -335,7 +341,7 @@ function refreshTrayMenu() {
       { label: "Passer l'image IA", accelerator: hotkeys.skipImage, click: () => runCommand('image:skip') },
       { label: 'Passer la musique Spotify', accelerator: hotkeys.skipSpotify, click: () => runCommand('spotify:skip') },
       { type: 'separator' },
-      { label: 'Quitter', click: () => app.quit() },
+      { label: 'Quitter', click: quitAll },
     ]),
   );
 }
@@ -345,6 +351,36 @@ function createTray() {
   tray.setToolTip('Twitch Overlay');
   tray.on('click', showSettings);
   refreshTrayMenu();
+}
+
+function cleanupResources() {
+  clearInterval(topmostTimer);
+  topmostTimer = null;
+  globalShortcut.unregisterAll();
+  config?.saveNow();
+  spotify?.destroy();
+  media?.destroy();
+  try {
+    httpServer?.close();
+  } catch {
+    // Ignore close errors.
+  }
+  httpServer = null;
+  if (tray && !tray.isDestroyed()) {
+    tray.destroy();
+  }
+  tray = null;
+}
+
+function quitAll() {
+  if (quitting) return;
+  quitting = true;
+  if (overlay && !overlay.isDestroyed()) overlay.destroy();
+  overlay = null;
+  if (settingsWin && !settingsWin.isDestroyed()) settingsWin.destroy();
+  settingsWin = null;
+  cleanupResources();
+  app.exit(0);
 }
 
 app.on('second-instance', () => showSettings());
@@ -357,7 +393,7 @@ app.whenReady().then(async () => {
     authFile: path.join(app.getPath('userData'), 'spotify-auth.json'),
     openExternal: (url) => shell.openExternal(url),
   });
-  ({ origin } = await startServer({ rendererRoot: RENDERER_ROOT, mediaRoot: media.mediaDir }));
+  ({ server: httpServer, origin } = await startServer({ rendererRoot: RENDERER_ROOT, mediaRoot: media.mediaDir }));
 
   registerIpc();
   createOverlay();
@@ -376,7 +412,7 @@ app.whenReady().then(async () => {
   }
 
   // Some games grab the topmost slot when they gain focus; keep reclaiming it.
-  setInterval(() => {
+  topmostTimer = setInterval(() => {
     if (overlay && !overlay.isDestroyed() && !editMode) {
       overlay.setAlwaysOnTop(true, 'screen-saver');
       overlay.moveTop();
@@ -385,16 +421,18 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => {
-  // Tray app: keep running until "Quitter".
+  quitAll();
 });
 
 app.on('before-quit', () => {
-  quitting = true;
-  config?.saveNow();
+  if (!quitting) {
+    quitting = true;
+    if (overlay && !overlay.isDestroyed()) overlay.destroy();
+    overlay = null;
+    cleanupResources();
+  }
 });
 
 app.on('will-quit', () => {
-  globalShortcut.unregisterAll();
-  spotify?.destroy();
-  media?.clearMedia();
+  cleanupResources();
 });

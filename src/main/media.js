@@ -16,6 +16,19 @@ class MediaManager extends EventEmitter {
     this.mediaDir = path.join(os.tmpdir(), 'twitch-overlay-media');
     this.status = { state: 'unknown', version: null, message: '' };
     this.installing = null;
+    this.children = new Set();
+    this.clearMedia();
+  }
+
+  destroy() {
+    for (const child of this.children) {
+      try {
+        child.kill();
+      } catch {
+        // Ignore already exited processes.
+      }
+    }
+    this.children.clear();
     this.clearMedia();
   }
 
@@ -32,17 +45,22 @@ class MediaManager extends EventEmitter {
   run(args, { timeout = RESOLVE_TIMEOUT_MS } = {}) {
     return new Promise((resolve) => {
       const child = spawn(this.bin, args, { windowsHide: true });
+      this.children.add(child);
       let stdout = '';
       let stderr = '';
       const timer = setTimeout(() => child.kill(), timeout);
+      const cleanup = () => {
+        clearTimeout(timer);
+        this.children.delete(child);
+      };
       child.stdout.on('data', (d) => (stdout += d));
       child.stderr.on('data', (d) => (stderr += d));
       child.on('error', (err) => {
-        clearTimeout(timer);
+        cleanup();
         resolve({ code: -1, stdout, stderr: stderr + String(err) });
       });
       child.on('close', (code) => {
-        clearTimeout(timer);
+        cleanup();
         resolve({ code, stdout, stderr });
       });
     });
