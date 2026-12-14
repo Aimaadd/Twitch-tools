@@ -10,6 +10,7 @@ const {
   screen,
 } = require('electron');
 const { ConfigStore } = require('./config');
+const { ImageGenerator } = require('./image-gen');
 const { MediaManager } = require('./media');
 const { startServer } = require('./server');
 
@@ -25,6 +26,7 @@ const RENDERER_ROOT = path.join(__dirname, '..', 'renderer');
 
 let config;
 let media;
+let imageGen;
 let origin;
 let overlay;
 let settingsWin;
@@ -195,6 +197,7 @@ function registerHotkeys() {
     toggleOverlay: () => runCommand('overlay:toggle'),
     skipVideo: () => runCommand('video:skip'),
     pauseVideo: () => runCommand('video:pause'),
+    skipImage: () => runCommand('image:skip'),
   };
   for (const [key, handler] of Object.entries(bindings)) {
     const accel = (hotkeys[key] || '').trim();
@@ -251,6 +254,10 @@ function registerIpc() {
     });
   });
   ipcMain.on('media:release', (_e, file) => media.release(file));
+  ipcMain.handle('image:generate', (_e, prompt) => {
+    return imageGen.generate(prompt, config.get().modules.subImage);
+  });
+  ipcMain.on('image:release', (_e, file) => imageGen.release(file));
   ipcMain.handle('ytdlp:status', () => media.status);
   ipcMain.handle('ytdlp:update', () => media.update());
   ipcMain.handle('hotkeys:errors', () => hotkeyErrors);
@@ -300,6 +307,7 @@ function refreshTrayMenu() {
         click: () => runCommand('overlay:toggle'),
       },
       { label: 'Passer la vidéo', accelerator: hotkeys.skipVideo, click: () => runCommand('video:skip') },
+      { label: "Passer l'image IA", accelerator: hotkeys.skipImage, click: () => runCommand('image:skip') },
       { type: 'separator' },
       { label: 'Quitter', click: () => app.quit() },
     ]),
@@ -318,6 +326,7 @@ app.on('second-instance', () => showSettings());
 app.whenReady().then(async () => {
   config = new ConfigStore();
   media = new MediaManager();
+  imageGen = new ImageGenerator({ mediaDir: media.mediaDir });
   ({ origin } = await startServer({ rendererRoot: RENDERER_ROOT, mediaRoot: media.mediaDir }));
 
   registerIpc();

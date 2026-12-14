@@ -265,6 +265,7 @@ small {
 }
 
 input[type='text'],
+input[type='password'],
 input[type='number'],
 select,
 textarea {
@@ -412,12 +413,38 @@ code {
 .ytdlp-status.busy { border-color: var(--warn); }
 .ytdlp-status.error { border-color: var(--danger); }
 
-/* ---------- Queue (aside) ---------- */
+/* ---------- Queue & Images IA (aside) ---------- */
 
-.queue-card {
-  position: sticky;
-  top: 0;
+aside {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
+
+.queue-card,
+.image-card {
+  flex-shrink: 0;
+}
+
+.secret-row {
+  display: flex;
+  gap: 8px;
+}
+
+.secret-row input {
+  flex: 1;
+}
+
+.queue-list.compact {
+  max-height: 160px;
+}
+
+.platform-badge.sub { background: var(--accent); }
+.platform-badge.resub { background: linear-gradient(135deg, #772ce8, #00b8d4); }
+.platform-badge.subgift,
+.platform-badge.submysterygift { background: linear-gradient(135deg, #9146ff, #ff4d94); }
+.platform-badge.recipient { background: #3b82f6; }
+.platform-badge.test { background: #3a3a44; }
 
 .now-playing {
   display: flex;

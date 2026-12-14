@@ -1,6 +1,32 @@
 const api = window.api;
 
 const PLATFORM_LABELS = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', x: 'X' };
+const IMAGE_REASON_LABELS = {
+  sub: 'Nouveau Sub',
+  resub: 'Resub',
+  subgift: 'Subgift',
+  submysterygift: 'Subgifts',
+  recipient: 'Sub reçu',
+  test: 'Test',
+};
+const IMAGE_PROVIDERS = {
+  pollinations: {
+    defaultModel: 'flux',
+    hint: 'Service gratuit. Clé API optionnelle (recommandée via enter.pollinations.ai pour des limites plus élevées).',
+  },
+  openai: {
+    defaultModel: 'gpt-image-1',
+    hint: 'Nécessite une clé API OpenAI (sk-…). Modèles conseillés : gpt-image-1, gpt-image-1-mini, dall-e-3.',
+  },
+  gemini: {
+    defaultModel: 'gemini-2.5-flash-image',
+    hint: 'Nécessite une clé API Google AI Studio. Modèles conseillés : gemini-2.5-flash-image, imagen-3.0-generate-002.',
+  },
+  custom: {
+    defaultModel: '',
+    hint: 'Compatible avec tout endpoint REST /v1/images/generations (serveur local ComfyUI/Forge, proxy, etc.).',
+  },
+};
 const CHAT_STATES = {
   idle: ['idle', 'Aucune chaîne configurée'],
   connecting: ['connecting', 'Connexion…'],
@@ -117,6 +143,15 @@ function pill(text) {
 function renderVisibilityDependent() {
   const commandInput = $('[data-path="modules.video.command"]');
   commandInput.disabled = config.modules.video.trigger !== 'command';
+
+  const imgCfg = config.modules.subImage || {};
+  const provider = IMAGE_PROVIDERS[imgCfg.provider] || IMAGE_PROVIDERS.pollinations;
+  const hint = $('#img-provider-hint');
+  if (hint) hint.textContent = provider.hint;
+  const modelInput = $('#img-model');
+  if (modelInput) modelInput.placeholder = provider.defaultModel || 'Nom du modèle';
+  const customField = $('#img-custom-endpoint-field');
+  if (customField) customField.hidden = imgCfg.provider !== 'custom';
 }
 
 function renderChatStatus(status) {
@@ -177,6 +212,85 @@ function renderQueue(status) {
     li.className = 'empty';
     li.textContent = 'La file est vide';
     list.append(li);
+  }
+}
+
+function renderSubImages(status) {
+  const sub = status?.subImage;
+  const now = $('#img-now-showing');
+  const current = sub?.current;
+  if (current) {
+    now.className = 'now-playing';
+    now.replaceChildren();
+    const badge = document.createElement('span');
+    badge.className = `platform-badge ${current.reason || 'sub'}`;
+    badge.textContent = IMAGE_REASON_LABELS[current.reason] || 'Sub';
+    const title = document.createElement('div');
+    title.className = 'np-title';
+    title.textContent = `« ${current.prompt} »`;
+    const meta = document.createElement('div');
+    meta.className = 'np-meta';
+    meta.textContent = `${current.user}${current.remainingSec ? ` · ${current.remainingSec}s` : ''}`;
+    now.append(badge, title, meta);
+  } else {
+    now.className = 'now-playing empty';
+    now.textContent = sub ? 'Aucune image affichée' : 'Module Images IA désactivé';
+  }
+
+  const creditsList = $('#img-credits-list');
+  const credits = sub?.credits || [];
+  $('#img-credits-count').textContent = credits.length ? `(${credits.length})` : '';
+  creditsList.replaceChildren(
+    ...credits.map((c) => {
+      const li = document.createElement('li');
+      const text = document.createElement('span');
+      text.className = 'q-text';
+      text.textContent = `${c.displayName} (${c.count})`;
+      const reason = document.createElement('span');
+      reason.className = 'q-user';
+      reason.textContent = IMAGE_REASON_LABELS[c.reason] || 'Sub';
+      const remove = document.createElement('button');
+      remove.className = 'icon';
+      remove.title = 'Retirer le crédit';
+      remove.textContent = '×';
+      remove.onclick = () => api.command('image:revoke-credit', { login: c.login });
+      li.append(text, reason, remove);
+      return li;
+    }),
+  );
+  if (!credits.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = 'Aucun crédit en attente';
+    creditsList.append(li);
+  }
+
+  const queueList = $('#img-queue-list');
+  const items = sub?.queue || [];
+  $('#img-queue-count').textContent = items.length ? `(${items.length})` : '';
+  queueList.replaceChildren(
+    ...items.map((item) => {
+      const li = document.createElement('li');
+      const text = document.createElement('span');
+      text.className = 'q-text';
+      text.textContent = item.prompt;
+      const user = document.createElement('span');
+      user.className = 'q-user';
+      user.textContent = item.state === 'generating' ? `${item.user} · génération…` : item.user;
+      const remove = document.createElement('button');
+      remove.className = 'icon';
+      remove.title = 'Retirer';
+      remove.textContent = '×';
+      remove.onclick = () => api.command('image:remove', { id: item.id });
+      li.append(text, user, remove);
+      return li;
+    }),
+  );
+  if (!items.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = 'Aucune image en attente';
+    queueList.append(li);
   }
 }
 
@@ -322,6 +436,34 @@ $('#test-form').addEventListener('submit', (e) => {
   $('#test-url').value = '';
 });
 
+$('#btn-img-skip').onclick = () => api.command('image:skip');
+$('#btn-img-clear').onclick = () => api.command('image:clear');
+$('#btn-img-sim-sub').onclick = () => api.command('image:simulate-sub', { user: 'ViewerTest', kind: 'sub' });
+$('#test-image-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const prompt = $('#test-image-prompt').value.trim();
+  if (!prompt) return;
+  api.command('image:test', { prompt });
+  $('#test-image-prompt').value = '';
+});
+
+$('#btn-toggle-apikey').onclick = () => {
+  const input = $('#img-api-key');
+  const shown = input.type === 'text';
+  input.type = shown ? 'password' : 'text';
+  $('#btn-toggle-apikey').textContent = shown ? 'Afficher' : 'Masquer';
+};
+
+$('#img-provider-select').addEventListener('change', (e) => {
+  const nextProvider = e.target.value;
+  const knownDefaults = new Set(Object.values(IMAGE_PROVIDERS).map((p) => p.defaultModel));
+  const currentModel = config?.modules?.subImage?.model || '';
+  if (!currentModel || knownDefaults.has(currentModel)) {
+    const suggested = IMAGE_PROVIDERS[nextProvider]?.defaultModel || '';
+    save('modules.subImage.model', suggested);
+  }
+});
+
 // --- Wiring ------------------------------------------------------------
 
 api.onConfig((next) => {
@@ -335,6 +477,7 @@ api.onDisplays((list) => {
 api.onStatus((status) => {
   renderChatStatus(status);
   renderQueue(status);
+  renderSubImages(status);
 });
 api.onYtdlpStatus(renderYtdlp);
 api.onHotkeyErrors(renderHotkeyErrors);
@@ -348,6 +491,7 @@ api.onOverlayVisible(renderOverlayVisible);
   const status = await api.getStatus();
   renderChatStatus(status);
   renderQueue(status);
+  renderSubImages(status);
   renderYtdlp(await api.getYtdlpStatus());
   renderHotkeyErrors(await api.getHotkeyErrors());
   renderEditMode(await api.getEditMode());
