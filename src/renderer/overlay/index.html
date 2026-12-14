@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Twitch Overlay</title>
+    <link rel="stylesheet" href="overlay.css" />
+  </head>
+  <body>
+    <div id="edit-grid"></div>
+    <div id="stage"></div>
+
+    <div id="edit-toolbar">
+      <div class="tb-title">
+        <strong>Placement des modules</strong>
+        <span>Glisse pour déplacer · tire les bords pour redimensionner · flèches pour ajuster · Alt = sans grille</span>
+      </div>
+      <div class="tb-row">
+        <span class="resolution"></span>
+        <div class="module-toggles"></div>
+        <button data-action="reset">Réinitialiser</button>
+        <button data-action="settings">Réglages</button>
+        <button data-action="done" class="primary">Terminer (Échap)</button>
+      </div>
+    </div>
+
+    <script type="module" src="overlay.js"></script>
+  </body>
+</html>

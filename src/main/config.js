@@ -1,0 +1,113 @@
+const fs = require('fs');
+const path = require('path');
+const { app } = require('electron');
+
+// Module rects are fractions (0..1) of the full display resolution so the layout
+// survives resolution / DPI scaling changes.
+const DEFAULTS = {
+  twitch: {
+    channel: '',
+  },
+  display: {
+    id: null,
+    hideFromCapture: false,
+  },
+  hotkeys: {
+    editMode: 'Control+Shift+F9',
+    toggleOverlay: 'Control+Shift+F10',
+    skipVideo: 'Control+Shift+F11',
+    pauseVideo: 'Control+Shift+F12',
+  },
+  modules: {
+    chat: {
+      enabled: true,
+      rect: { x: 0.01, y: 0.3, w: 0.2, h: 0.55 },
+      fontSize: 18,
+      maxMessages: 40,
+      messageLifetime: 0,
+      backgroundOpacity: 0.35,
+      showBadges: true,
+      thirdPartyEmotes: true,
+      hideCommands: false,
+      hiddenUsers: ['nightbot', 'streamelements', 'moobot', 'fossabot', 'wizebot'],
+    },
+    video: {
+      enabled: true,
+      rect: { x: 0.62, y: 0.04, w: 0.36, h: 0.5 },
+      trigger: 'link',
+      command: '!video',
+      permission: 'everyone',
+      platforms: { youtube: true, tiktok: true, instagram: true, x: true },
+      maxDuration: 180,
+      volume: 50,
+      maxQueue: 15,
+      maxPerUser: 2,
+      userCooldown: 30,
+      showQueue: true,
+      skipCommand: '!skip',
+      clearCommand: '!vclear',
+      cookiesFromBrowser: '',
+    },
+  },
+};
+
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function deepMerge(base, patch) {
+  const out = Array.isArray(base) ? [...base] : { ...base };
+  for (const [key, value] of Object.entries(patch || {})) {
+    if (isPlainObject(value) && isPlainObject(base?.[key])) {
+      out[key] = deepMerge(base[key], value);
+    } else {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+class ConfigStore {
+  constructor() {
+    this.file = path.join(app.getPath('userData'), 'config.json');
+    this.data = structuredClone(DEFAULTS);
+    try {
+      const raw = JSON.parse(fs.readFileSync(this.file, 'utf8').replace(/^\uFEFF/, ''));
+      this.data = deepMerge(DEFAULTS, raw);
+    } catch {
+      // First launch or corrupted file: keep defaults.
+    }
+    this.saveTimer = null;
+  }
+
+  get() {
+    return this.data;
+  }
+
+  patch(partial) {
+    this.data = deepMerge(this.data, partial);
+    this.scheduleSave();
+    return this.data;
+  }
+
+  resetLayout() {
+    for (const [id, mod] of Object.entries(DEFAULTS.modules)) {
+      this.data.modules[id].rect = { ...mod.rect };
+    }
+    this.scheduleSave();
+    return this.data;
+  }
+
+  scheduleSave() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.saveNow(), 300);
+  }
+
+  saveNow() {
+    clearTimeout(this.saveTimer);
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(this.file, JSON.stringify(this.data, null, 2));
+  }
+}
+
+module.exports = { ConfigStore, DEFAULTS };

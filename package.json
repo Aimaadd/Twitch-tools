@@ -1,0 +1,17 @@
+{
+  "name": "twitch-tools",
+  "productName": "Twitch Overlay",
+  "version": "1.0.0",
+  "description": "Overlay Twitch modulable, toujours au premier plan : chat par-dessus les jeux et vidéos envoyées par le chat.",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^45.7.0"
+  }
+}

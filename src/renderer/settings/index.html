@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Twitch Overlay — Réglages</title>
+    <link rel="stylesheet" href="settings.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">▶</div>
+        <div>
+          <div class="brand-name">Twitch Overlay</div>
+          <div class="chat-status" id="chat-status"><span class="dot"></span><span class="label">Aucune chaîne</span></div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="btn-edit" class="primary">Placer les modules</button>
+        <button id="btn-visible">Masquer l'overlay</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <main>
+        <nav class="tabs">
+          <button class="tab active" data-tab="general">Général</button>
+          <button class="tab" data-tab="chat">Chat</button>
+          <button class="tab" data-tab="video">Vidéos</button>
+          <button class="tab" data-tab="hotkeys">Raccourcis</button>
+        </nav>
+
+        <!-- Général -->
+        <section class="panel active" data-panel="general">
+          <div class="card">
+            <h2>Chaîne Twitch</h2>
+            <label class="field">
+              <span>Nom de la chaîne</span>
+              <input type="text" data-path="twitch.channel" placeholder="ex : ton_pseudo" spellcheck="false" />
+              <small>Lecture seule et anonyme : aucun mot de passe ni token n'est demandé.</small>
+            </label>
+          </div>
+
+          <div class="card">
+            <h2>Écran</h2>
+            <label class="field">
+              <span>Écran de l'overlay</span>
+              <select data-path="display.id" data-type="number" id="display-select"></select>
+            </label>
+            <div class="resolution-info" id="resolution-info"></div>
+            <label class="toggle">
+              <input type="checkbox" data-path="display.hideFromCapture" />
+              <span class="switch"></span>
+              <span>
+                Masquer l'overlay des captures (OBS, Discord…)
+                <small>Utile en « Capture d'écran » : toi tu vois le chat et les vidéos, mais pas tes viewers. Laisse désactivé si tes viewers doivent voir les vidéos.</small>
+              </span>
+            </label>
+          </div>
+
+          <div class="card">
+            <h2>Modules</h2>
+            <p class="hint">Active seulement ce dont tu as besoin. Les modules désactivés ne consomment rien.</p>
+            <div class="module-list">
+              <label class="toggle module-toggle">
+                <input type="checkbox" data-path="modules.chat.enabled" />
+                <span class="switch"></span>
+                <span><strong>Chat</strong><small>Le chat Twitch par-dessus tes jeux</small></span>
+              </label>
+              <label class="toggle module-toggle">
+                <input type="checkbox" data-path="modules.video.enabled" />
+                <span class="switch"></span>
+                <span><strong>Vidéos</strong><small>YouTube, TikTok, Instagram Reels et X envoyés par le chat</small></span>
+              </label>
+            </div>
+            <div class="row">
+              <button id="btn-edit-2">Placer les modules à la souris</button>
+              <button id="btn-reset-layout" class="ghost">Réinitialiser les positions</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Chat -->
+        <section class="panel" data-panel="chat">
+          <div class="card">
+            <h2>Position et taille <small class="unit">en pixels de l'écran</small></h2>
+            <div class="rect-grid" data-rect="chat">
+              <label class="field"><span>X</span><input type="number" data-key="x" min="0" /></label>
+              <label class="field"><span>Y</span><input type="number" data-key="y" min="0" /></label>
+              <label class="field"><span>Largeur</span><input type="number" data-key="w" min="80" /></label>
+              <label class="field"><span>Hauteur</span><input type="number" data-key="h" min="80" /></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Apparence</h2>
+            <label class="field">
+              <span>Taille du texte <output data-for="modules.chat.fontSize"></output></span>
+              <input type="range" min="10" max="48" step="1" data-path="modules.chat.fontSize" data-format="px" />
+            </label>
+            <label class="field">
+              <span>Opacité du fond <output data-for="modules.chat.backgroundOpacity"></output></span>
+              <input type="range" min="0" max="1" step="0.05" data-path="modules.chat.backgroundOpacity" data-format="ratio" />
+            </label>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.chat.showBadges" />
+              <span class="switch"></span>
+              <span>Afficher les badges (modo, VIP, sub…)</span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.chat.thirdPartyEmotes" />
+              <span class="switch"></span>
+              <span>Emotes 7TV, BTTV et FFZ</span>
+            </label>
+          </div>
+
+          <div class="card">
+            <h2>Messages</h2>
+            <div class="two-cols">
+              <label class="field">
+                <span>Messages affichés au maximum</span>
+                <input type="number" min="5" max="200" data-path="modules.chat.maxMessages" />
+              </label>
+              <label class="field">
+                <span>Disparition après (secondes)</span>
+                <input type="number" min="0" max="3600" data-path="modules.chat.messageLifetime" />
+                <small>0 = les messages restent affichés.</small>
+              </label>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.chat.hideCommands" />
+              <span class="switch"></span>
+              <span>Cacher les commandes (messages commençant par « ! »)</span>
+            </label>
+            <label class="field">
+              <span>Utilisateurs masqués (bots)</span>
+              <textarea rows="3" data-path="modules.chat.hiddenUsers" data-type="list" spellcheck="false"></textarea>
+              <small>Un pseudo par ligne ou séparés par des virgules.</small>
+            </label>
+          </div>
+        </section>
+
+        <!-- Vidéos -->
+        <section class="panel" data-panel="video">
+          <div class="card">
+            <h2>Position et taille <small class="unit">en pixels de l'écran</small></h2>
+            <div class="rect-grid" data-rect="video">
+              <label class="field"><span>X</span><input type="number" data-key="x" min="0" /></label>
+              <label class="field"><span>Y</span><input type="number" data-key="y" min="0" /></label>
+              <label class="field"><span>Largeur</span><input type="number" data-key="w" min="80" /></label>
+              <label class="field"><span>Hauteur</span><input type="number" data-key="h" min="80" /></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Qui peut envoyer des vidéos</h2>
+            <div class="two-cols">
+              <label class="field">
+                <span>Déclenchement</span>
+                <select data-path="modules.video.trigger">
+                  <option value="link">N'importe quel message contenant un lien</option>
+                  <option value="command">Seulement avec une commande</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Commande</span>
+                <input type="text" data-path="modules.video.command" spellcheck="false" />
+                <small>Ex : <code>!video https://youtu.be/…</code></small>
+              </label>
+            </div>
+            <label class="field">
+              <span>Autorisé pour</span>
+              <select data-path="modules.video.permission">
+                <option value="everyone">Tout le monde</option>
+                <option value="subscriber">Abonnés, VIP et modos</option>
+                <option value="vip">VIP et modos</option>
+                <option value="moderator">Modos uniquement</option>
+                <option value="broadcaster">Moi uniquement</option>
+              </select>
+            </label>
+            <div class="platforms">
+              <label class="toggle"><input type="checkbox" data-path="modules.video.platforms.youtube" /><span class="switch"></span><span>YouTube &amp; Shorts</span></label>
+              <label class="toggle"><input type="checkbox" data-path="modules.video.platforms.tiktok" /><span class="switch"></span><span>TikTok</span></label>
+              <label class="toggle"><input type="checkbox" data-path="modules.video.platforms.instagram" /><span class="switch"></span><span>Instagram Reels</span></label>
+              <label class="toggle"><input type="checkbox" data-path="modules.video.platforms.x" /><span class="switch"></span><span>X / Twitter</span></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Limites anti-spam</h2>
+            <p class="hint">Les modos et toi n'êtes pas soumis à ces limites.</p>
+            <div class="two-cols">
+              <label class="field">
+                <span>Durée max d'une vidéo (secondes)</span>
+                <input type="number" min="0" max="3600" data-path="modules.video.maxDuration" />
+                <small>0 = pas de limite.</small>
+              </label>
+              <label class="field">
+                <span>Taille max de la file</span>
+                <input type="number" min="0" max="200" data-path="modules.video.maxQueue" />
+              </label>
+              <label class="field">
+                <span>Vidéos en attente max par viewer</span>
+                <input type="number" min="0" max="50" data-path="modules.video.maxPerUser" />
+              </label>
+              <label class="field">
+                <span>Délai entre deux demandes (secondes)</span>
+                <input type="number" min="0" max="3600" data-path="modules.video.userCooldown" />
+              </label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Lecture</h2>
+            <label class="field">
+              <span>Volume <output data-for="modules.video.volume"></output></span>
+              <input type="range" min="0" max="100" step="1" data-path="modules.video.volume" data-format="percent" />
+            </label>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.video.showQueue" />
+              <span class="switch"></span>
+              <span>Afficher la file d'attente sous la vidéo</span>
+            </label>
+            <div class="two-cols">
+              <label class="field">
+                <span>Commande modo : passer</span>
+                <input type="text" data-path="modules.video.skipCommand" spellcheck="false" />
+              </label>
+              <label class="field">
+                <span>Commande modo : vider la file</span>
+                <input type="text" data-path="modules.video.clearCommand" spellcheck="false" />
+              </label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Téléchargement (TikTok, Instagram, X)</h2>
+            <div class="ytdlp-status" id="ytdlp-status"></div>
+            <label class="field">
+              <span>Cookies du navigateur</span>
+              <select data-path="modules.video.cookiesFromBrowser">
+                <option value="">Aucun</option>
+                <option value="firefox">Firefox (recommandé)</option>
+                <option value="edge">Edge</option>
+                <option value="chrome">Chrome</option>
+                <option value="brave">Brave</option>
+              </select>
+              <small>Instagram demande souvent d'être connecté : choisis un navigateur où tu es connecté à Instagram. Chrome/Edge doivent être fermés pour que la lecture des cookies fonctionne.</small>
+            </label>
+            <div class="row"><button id="btn-ytdlp-update" class="ghost">Mettre à jour yt-dlp</button></div>
+          </div>
+        </section>
+
+        <!-- Raccourcis -->
+        <section class="panel" data-panel="hotkeys">
+          <div class="card">
+            <h2>Raccourcis globaux</h2>
+            <p class="hint">Ils fonctionnent même en jeu. Clique dans un champ puis appuie sur la combinaison voulue. Retour arrière pour effacer.</p>
+            <div class="hotkeys">
+              <label class="field"><span>Placer les modules</span><input type="text" class="hotkey" data-path="hotkeys.editMode" readonly /></label>
+              <label class="field"><span>Afficher / masquer l'overlay</span><input type="text" class="hotkey" data-path="hotkeys.toggleOverlay" readonly /></label>
+              <label class="field"><span>Passer la vidéo</span><input type="text" class="hotkey" data-path="hotkeys.skipVideo" readonly /></label>
+              <label class="field"><span>Pause / reprise de la vidéo</span><input type="text" class="hotkey" data-path="hotkeys.pauseVideo" readonly /></label>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <aside>
+        <div class="card queue-card">
+          <h2>Vidéo en cours</h2>
+          <div id="now-playing" class="now-playing empty">Rien en lecture</div>
+          <div class="row">
+            <button id="btn-pause">Pause</button>
+            <button id="btn-skip">Passer</button>
+            <button id="btn-clear" class="ghost danger">Vider la file</button>
+          </div>
+          <h3>File d'attente <span id="queue-count"></span></h3>
+          <ul id="queue-list" class="queue-list"></ul>
+          <form id="test-form" class="test-form">
+            <input type="text" id="test-url" placeholder="Coller un lien pour tester…" spellcheck="false" />
+            <button type="submit">Ajouter</button>
+          </form>
+        </div>
+      </aside>
+    </div>
+
+    <script type="module" src="settings.js"></script>
+  </body>
+</html>

@@ -1,0 +1,357 @@
+const path = require('path');
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  Tray,
+  globalShortcut,
+  ipcMain,
+  nativeImage,
+  screen,
+} = require('electron');
+const { ConfigStore } = require('./config');
+const { MediaManager } = require('./media');
+const { startServer } = require('./server');
+
+// Cross-origin embeds (YouTube, TikTok) must be able to autoplay with sound.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+}
+
+const PRELOAD = path.join(__dirname, '..', 'preload', 'preload.js');
+const RENDERER_ROOT = path.join(__dirname, '..', 'renderer');
+
+let config;
+let media;
+let origin;
+let overlay;
+let settingsWin;
+let tray;
+let quitting = false;
+let editMode = false;
+let overlayVisible = true;
+let lastStatus = {};
+let hotkeyErrors = [];
+
+function getTargetDisplay() {
+  const wanted = config.get().display.id;
+  return screen.getAllDisplays().find((d) => d.id === wanted) || screen.getPrimaryDisplay();
+}
+
+function listDisplays() {
+  const primaryId = screen.getPrimaryDisplay().id;
+  const current = getTargetDisplay().id;
+  return screen.getAllDisplays().map((d, i) => ({
+    id: d.id,
+    label: d.label || `Écran ${i + 1}`,
+    primary: d.id === primaryId,
+    current: d.id === current,
+    bounds: d.bounds,
+    scaleFactor: d.scaleFactor,
+    width: Math.round(d.bounds.width * d.scaleFactor),
+    height: Math.round(d.bounds.height * d.scaleFactor),
+  }));
+}
+
+function placeOverlay() {
+  if (!overlay || overlay.isDestroyed()) return;
+  const { bounds } = getTargetDisplay();
+  // Applied twice: on mixed-DPI setups Windows rescales the first move.
+  overlay.setBounds(bounds);
+  overlay.setBounds(bounds);
+  sendSettings('displays:changed', listDisplays());
+}
+
+function createOverlay() {
+  const { bounds } = getTargetDisplay();
+  overlay = new BrowserWindow({
+    ...bounds,
+    transparent: true,
+    backgroundColor: '#00000000',
+    frame: false,
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    focusable: false,
+    alwaysOnTop: true,
+    show: false,
+    webPreferences: {
+      preload: PRELOAD,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+      autoplayPolicy: 'no-user-gesture-required',
+    },
+  });
+
+  overlay.setAlwaysOnTop(true, 'screen-saver');
+  overlay.setIgnoreMouseEvents(true);
+  overlay.setContentProtection(!!config.get().display.hideFromCapture);
+  overlay.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  overlay.webContents.on('will-navigate', (e) => e.preventDefault());
+  overlay.webContents.on('render-process-gone', () => {
+    if (!quitting) overlay.reload();
+  });
+  overlay.once('ready-to-show', () => {
+    placeOverlay();
+    overlay.showInactive();
+  });
+  overlay.loadURL(`${origin}/overlay/`);
+}
+
+function createSettings() {
+  settingsWin = new BrowserWindow({
+    width: 1180,
+    height: 860,
+    minWidth: 900,
+    minHeight: 600,
+    title: 'Twitch Overlay — Réglages',
+    backgroundColor: '#0e0e10',
+    autoHideMenuBar: true,
+    icon: makeIcon(64),
+    show: false,
+    webPreferences: {
+      preload: PRELOAD,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  settingsWin.setMenu(null);
+  settingsWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  settingsWin.on('close', (e) => {
+    if (!quitting) {
+      e.preventDefault();
+      settingsWin.hide();
+    }
+  });
+  settingsWin.once('ready-to-show', () => settingsWin.show());
+  settingsWin.loadURL(`${origin}/settings/`);
+}
+
+function showSettings() {
+  if (editMode) setEditMode(false);
+  if (!settingsWin || settingsWin.isDestroyed()) return createSettings();
+  settingsWin.show();
+  settingsWin.focus();
+}
+
+function sendOverlay(channel, ...args) {
+  if (overlay && !overlay.isDestroyed()) overlay.webContents.send(channel, ...args);
+}
+
+function sendSettings(channel, ...args) {
+  if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send(channel, ...args);
+}
+
+function broadcast(channel, ...args) {
+  sendOverlay(channel, ...args);
+  sendSettings(channel, ...args);
+}
+
+function setEditMode(on) {
+  editMode = !!on;
+  if (!overlay || overlay.isDestroyed()) return;
+  overlay.setIgnoreMouseEvents(!editMode);
+  overlay.setFocusable(editMode);
+  if (editMode) {
+    if (!overlayVisible) setOverlayVisible(true);
+    overlay.focus();
+  }
+  broadcast('edit-mode:changed', editMode);
+  refreshTrayMenu();
+}
+
+function setOverlayVisible(on) {
+  overlayVisible = !!on;
+  broadcast('overlay:visible', overlayVisible);
+  refreshTrayMenu();
+}
+
+function runCommand(name, payload) {
+  switch (name) {
+    case 'edit-mode:toggle':
+      return setEditMode(!editMode);
+    case 'overlay:toggle':
+      return setOverlayVisible(!overlayVisible);
+    default:
+      return sendOverlay('command', name, payload);
+  }
+}
+
+function registerHotkeys() {
+  globalShortcut.unregisterAll();
+  hotkeyErrors = [];
+  const { hotkeys } = config.get();
+  const bindings = {
+    editMode: () => runCommand('edit-mode:toggle'),
+    toggleOverlay: () => runCommand('overlay:toggle'),
+    skipVideo: () => runCommand('video:skip'),
+    pauseVideo: () => runCommand('video:pause'),
+  };
+  for (const [key, handler] of Object.entries(bindings)) {
+    const accel = (hotkeys[key] || '').trim();
+    if (!accel) continue;
+    try {
+      if (!globalShortcut.register(accel, handler)) hotkeyErrors.push(key);
+    } catch {
+      hotkeyErrors.push(key);
+    }
+  }
+  sendSettings('hotkeys:errors', hotkeyErrors);
+}
+
+function applyConfigChange(before, after) {
+  if (before.display.id !== after.display.id) placeOverlay();
+  if (before.display.hideFromCapture !== after.display.hideFromCapture && overlay) {
+    overlay.setContentProtection(!!after.display.hideFromCapture);
+  }
+  if (JSON.stringify(before.hotkeys) !== JSON.stringify(after.hotkeys)) registerHotkeys();
+}
+
+function registerIpc() {
+  ipcMain.handle('config:get', () => config.get());
+  ipcMain.handle('config:patch', (_e, patch) => {
+    const before = structuredClone(config.get());
+    const after = config.patch(patch);
+    applyConfigChange(before, after);
+    broadcast('config:changed', after);
+    return after;
+  });
+  ipcMain.handle('config:reset-layout', () => {
+    const after = config.resetLayout();
+    broadcast('config:changed', after);
+    return after;
+  });
+
+  ipcMain.handle('displays:get', () => listDisplays());
+  ipcMain.handle('edit-mode:get', () => editMode);
+  ipcMain.on('edit-mode:set', (_e, on) => setEditMode(on));
+  ipcMain.handle('overlay:visible:get', () => overlayVisible);
+  ipcMain.on('command', (_e, name, payload) => runCommand(name, payload));
+
+  ipcMain.on('status:report', (_e, status) => {
+    lastStatus = status;
+    sendSettings('status:changed', status);
+  });
+  ipcMain.handle('status:get', () => lastStatus);
+
+  ipcMain.handle('media:resolve', (_e, url) => {
+    const v = config.get().modules.video;
+    return media.resolve(url, {
+      maxDuration: Number(v.maxDuration) || 0,
+      cookiesFromBrowser: v.cookiesFromBrowser,
+    });
+  });
+  ipcMain.on('media:release', (_e, file) => media.release(file));
+  ipcMain.handle('ytdlp:status', () => media.status);
+  ipcMain.handle('ytdlp:update', () => media.update());
+  ipcMain.handle('hotkeys:errors', () => hotkeyErrors);
+  ipcMain.on('settings:show', () => showSettings());
+}
+
+// Tray icon drawn at runtime (Twitch purple disc with a white play triangle),
+// so the app ships without binary assets.
+function makeIcon(size) {
+  const buf = Buffer.alloc(size * size * 4);
+  const c = (size - 1) / 2;
+  const r = size / 2 - 0.5;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      const d = Math.hypot(x - c, y - c);
+      if (d > r) continue;
+      const u = (x - c) / r;
+      const v = (y - c) / r;
+      const inTriangle = u > -0.3 && u < 0.5 && Math.abs(v) < (0.5 - u) * 0.72;
+      const [R, G, B] = inTriangle ? [255, 255, 255] : [145, 70, 255];
+      const alpha = Math.max(0, Math.min(1, r - d + 0.5));
+      buf[i] = B;
+      buf[i + 1] = G;
+      buf[i + 2] = R;
+      buf[i + 3] = Math.round(alpha * 255);
+    }
+  }
+  return nativeImage.createFromBitmap(buf, { width: size, height: size });
+}
+
+function refreshTrayMenu() {
+  if (!tray) return;
+  const { hotkeys } = config.get();
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Réglages', click: showSettings },
+      { type: 'separator' },
+      {
+        label: editMode ? 'Terminer le placement' : 'Placer les modules',
+        accelerator: hotkeys.editMode,
+        click: () => runCommand('edit-mode:toggle'),
+      },
+      {
+        label: overlayVisible ? "Masquer l'overlay" : "Afficher l'overlay",
+        accelerator: hotkeys.toggleOverlay,
+        click: () => runCommand('overlay:toggle'),
+      },
+      { label: 'Passer la vidéo', accelerator: hotkeys.skipVideo, click: () => runCommand('video:skip') },
+      { type: 'separator' },
+      { label: 'Quitter', click: () => app.quit() },
+    ]),
+  );
+}
+
+function createTray() {
+  tray = new Tray(makeIcon(32));
+  tray.setToolTip('Twitch Overlay');
+  tray.on('click', showSettings);
+  refreshTrayMenu();
+}
+
+app.on('second-instance', () => showSettings());
+
+app.whenReady().then(async () => {
+  config = new ConfigStore();
+  media = new MediaManager();
+  ({ origin } = await startServer({ rendererRoot: RENDERER_ROOT, mediaRoot: media.mediaDir }));
+
+  registerIpc();
+  createOverlay();
+  createSettings();
+  createTray();
+  registerHotkeys();
+
+  media.on('status', (s) => sendSettings('ytdlp:status', s));
+  media.ensureInstalled();
+
+  for (const evt of ['display-added', 'display-removed', 'display-metrics-changed']) {
+    screen.on(evt, placeOverlay);
+  }
+
+  // Some games grab the topmost slot when they gain focus; keep reclaiming it.
+  setInterval(() => {
+    if (overlay && !overlay.isDestroyed() && !editMode) {
+      overlay.setAlwaysOnTop(true, 'screen-saver');
+      overlay.moveTop();
+    }
+  }, 3000);
+});
+
+app.on('window-all-closed', () => {
+  // Tray app: keep running until "Quitter".
+});
+
+app.on('before-quit', () => {
+  quitting = true;
+  config?.saveNow();
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  media?.clearMedia();
+});

@@ -1,0 +1,355 @@
+const api = window.api;
+
+const PLATFORM_LABELS = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', x: 'X' };
+const CHAT_STATES = {
+  idle: ['idle', 'Aucune chaîne configurée'],
+  connecting: ['connecting', 'Connexion…'],
+  connected: ['connected', 'Connecté au chat de #{channel}'],
+  disconnected: ['error', 'Déconnecté — nouvelle tentative…'],
+};
+
+let config = null;
+let displays = [];
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+function getPath(obj, path) {
+  return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+}
+
+function patchFromPath(path, value) {
+  return path
+    .split('.')
+    .reverse()
+    .reduce((acc, key) => ({ [key]: acc }), value);
+}
+
+function currentDisplay() {
+  return displays.find((d) => d.current) || displays[0] || { width: 1920, height: 1080 };
+}
+
+function formatOutput(input) {
+  const v = Number(input.value);
+  switch (input.dataset.format) {
+    case 'px':
+      return `${v}px`;
+    case 'ratio':
+      return `${Math.round(v * 100)}%`;
+    case 'percent':
+      return `${v}%`;
+    default:
+      return String(v);
+  }
+}
+
+function readInput(input) {
+  if (input.type === 'checkbox') return input.checked;
+  if (input.dataset.type === 'list') {
+    return input.value.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
+  }
+  if (input.type === 'number' || input.type === 'range' || input.dataset.type === 'number') {
+    const n = Number(input.value);
+    return Number.isFinite(n) ? n : 0;
+  }
+  return input.value.trim();
+}
+
+function writeInput(input, value) {
+  if (document.activeElement === input && input.type !== 'range' && input.type !== 'checkbox') return;
+  if (input.tagName === 'SELECT' && value == null) return;
+  if (input.type === 'checkbox') input.checked = !!value;
+  else if (input.dataset.type === 'list') input.value = (value || []).join('\n');
+  else input.value = value ?? '';
+  const out = $(`output[data-for="${input.dataset.path}"]`);
+  if (out) out.textContent = formatOutput(input);
+}
+
+// --- Rendering ---------------------------------------------------------
+
+function renderConfig() {
+  for (const input of $$('[data-path]')) writeInput(input, getPath(config, input.dataset.path));
+  renderRects();
+  renderVisibilityDependent();
+}
+
+function renderRects() {
+  const d = currentDisplay();
+  for (const grid of $$('[data-rect]')) {
+    const rect = config.modules[grid.dataset.rect]?.rect;
+    if (!rect) continue;
+    for (const input of $$('input', grid)) {
+      if (document.activeElement === input) continue;
+      const key = input.dataset.key;
+      const total = key === 'x' || key === 'w' ? d.width : d.height;
+      input.value = Math.round(rect[key] * total);
+    }
+  }
+}
+
+function renderDisplays() {
+  const select = $('#display-select');
+  select.replaceChildren(
+    ...displays.map((d) => {
+      const opt = document.createElement('option');
+      opt.value = d.id;
+      opt.textContent = `${d.label}${d.primary ? ' (principal)' : ''} — ${d.width} × ${d.height}`;
+      return opt;
+    }),
+  );
+  const d = currentDisplay();
+  select.value = String(d.id ?? '');
+  $('#resolution-info').replaceChildren(
+    pill(`Résolution : ${d.width} × ${d.height}`),
+    pill(`Mise à l'échelle Windows : ${Math.round((d.scaleFactor || 1) * 100)}%`),
+  );
+  for (const unit of $$('.unit')) unit.textContent = `en pixels de l'écran (${d.width} × ${d.height})`;
+  renderRects();
+}
+
+function pill(text) {
+  const span = document.createElement('span');
+  span.className = 'pill';
+  span.textContent = text;
+  return span;
+}
+
+function renderVisibilityDependent() {
+  const commandInput = $('[data-path="modules.video.command"]');
+  commandInput.disabled = config.modules.video.trigger !== 'command';
+}
+
+function renderChatStatus(status) {
+  const [cls, label] = CHAT_STATES[status?.chat] || CHAT_STATES.idle;
+  const el = $('#chat-status');
+  el.className = `chat-status ${cls}`;
+  $('.label', el).textContent = label.replace('{channel}', status?.channel || '');
+}
+
+function renderQueue(status) {
+  const video = status?.video;
+  const now = $('#now-playing');
+  const current = video?.current;
+  if (current) {
+    now.className = 'now-playing';
+    now.replaceChildren();
+    const badge = document.createElement('span');
+    badge.className = `platform-badge ${current.platform}`;
+    badge.textContent = PLATFORM_LABELS[current.platform];
+    const title = document.createElement('div');
+    title.className = 'np-title';
+    title.textContent = current.title || current.url;
+    const meta = document.createElement('div');
+    meta.className = 'np-meta';
+    meta.textContent = `demandé par ${current.user}${current.paused ? ' · en pause' : ''}`;
+    now.append(badge, title, meta);
+  } else {
+    now.className = 'now-playing empty';
+    now.textContent = video ? 'Rien en lecture' : 'Module vidéo désactivé';
+  }
+  $('#btn-pause').textContent = current?.paused ? 'Reprendre' : 'Pause';
+
+  const list = $('#queue-list');
+  const items = (video?.queue || []).filter((i) => i.state !== 'failed');
+  $('#queue-count').textContent = items.length ? `(${items.length})` : '';
+  list.replaceChildren(
+    ...items.map((item) => {
+      const li = document.createElement('li');
+      const dot = document.createElement('span');
+      dot.className = `platform-dot ${item.platform}`;
+      const text = document.createElement('span');
+      text.className = 'q-text';
+      text.textContent = item.title || item.url;
+      const user = document.createElement('span');
+      user.className = 'q-user';
+      user.textContent = item.state === 'downloading' ? `${item.user} · chargement…` : item.user;
+      const remove = document.createElement('button');
+      remove.className = 'icon';
+      remove.title = 'Retirer';
+      remove.textContent = '×';
+      remove.onclick = () => api.command('video:remove', { id: item.id });
+      li.append(dot, text, user, remove);
+      return li;
+    }),
+  );
+  if (!items.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = 'La file est vide';
+    list.append(li);
+  }
+}
+
+function renderYtdlp(status) {
+  const el = $('#ytdlp-status');
+  const map = {
+    ready: ['ok', `yt-dlp prêt (version ${status.version})`],
+    installing: ['busy', status.message || 'Installation…'],
+    error: ['error', status.message || 'Erreur'],
+    unknown: ['busy', 'Vérification de yt-dlp…'],
+  };
+  const [cls, text] = map[status?.state] || map.unknown;
+  el.className = `ytdlp-status ${cls}`;
+  el.textContent = text;
+}
+
+function renderHotkeyErrors(errors) {
+  for (const input of $$('.hotkey')) {
+    const key = input.dataset.path.split('.')[1];
+    const bad = errors.includes(key);
+    input.classList.toggle('invalid', bad);
+    input.title = bad ? 'Raccourci invalide ou déjà utilisé par une autre application' : '';
+  }
+}
+
+function renderEditMode(on) {
+  $('#btn-edit').textContent = on ? 'Terminer le placement' : 'Placer les modules';
+}
+
+function renderOverlayVisible(visible) {
+  $('#btn-visible').textContent = visible ? "Masquer l'overlay" : "Afficher l'overlay";
+}
+
+// --- Inputs ------------------------------------------------------------
+
+async function save(path, value) {
+  config = await api.patchConfig(patchFromPath(path, value));
+}
+
+for (const input of $$('[data-path]')) {
+  if (input.classList.contains('hotkey')) continue;
+  const evt = input.type === 'range' ? 'input' : 'change';
+  input.addEventListener(evt, () => {
+    const out = $(`output[data-for="${input.dataset.path}"]`);
+    if (out) out.textContent = formatOutput(input);
+    save(input.dataset.path, readInput(input));
+  });
+}
+
+for (const grid of $$('[data-rect]')) {
+  for (const input of $$('input', grid)) {
+    input.addEventListener('change', () => {
+      const id = grid.dataset.rect;
+      const d = currentDisplay();
+      const rect = { ...config.modules[id].rect };
+      const key = input.dataset.key;
+      const total = key === 'x' || key === 'w' ? d.width : d.height;
+      rect[key] = Math.max(0, Number(input.value) || 0) / total;
+      rect.w = Math.min(1, Math.max(rect.w, 80 / d.width));
+      rect.h = Math.min(1, Math.max(rect.h, 80 / d.height));
+      rect.x = Math.min(rect.x, 1 - rect.w);
+      rect.y = Math.min(rect.y, 1 - rect.h);
+      save(`modules.${id}.rect`, rect);
+    });
+  }
+}
+
+const KEY_NAMES = {
+  ArrowUp: 'Up',
+  ArrowDown: 'Down',
+  ArrowLeft: 'Left',
+  ArrowRight: 'Right',
+  Space: 'Space',
+  Enter: 'Enter',
+  Tab: 'Tab',
+  Insert: 'Insert',
+  Delete: 'Delete',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PageUp',
+  PageDown: 'PageDown',
+  Pause: 'Pause',
+  ScrollLock: 'Scrolllock',
+};
+
+function acceleratorFromEvent(e) {
+  if (['Control', 'Shift', 'Alt', 'Meta', 'AltGraph'].includes(e.key)) return null;
+  let key = null;
+  if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
+  else if (/^Digit\d$/.test(e.code)) key = e.code.slice(5);
+  else if (/^F\d{1,2}$/.test(e.code)) key = e.code;
+  else if (/^Numpad\d$/.test(e.code)) key = `num${e.code.slice(6)}`;
+  else if (KEY_NAMES[e.code]) key = KEY_NAMES[e.code];
+  if (!key) return null;
+  const mods = [];
+  if (e.ctrlKey) mods.push('Control');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  if (e.metaKey) mods.push('Super');
+  return [...mods, key].join('+');
+}
+
+for (const input of $$('.hotkey')) {
+  input.addEventListener('keydown', (e) => {
+    e.preventDefault();
+    if ((e.key === 'Backspace' || e.key === 'Escape') && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      input.value = '';
+      save(input.dataset.path, '');
+      return;
+    }
+    const accel = acceleratorFromEvent(e);
+    if (!accel) return;
+    input.value = accel;
+    save(input.dataset.path, accel);
+  });
+}
+
+// --- Buttons -----------------------------------------------------------
+
+for (const tab of $$('.tab')) {
+  tab.addEventListener('click', () => {
+    $$('.tab').forEach((t) => t.classList.toggle('active', t === tab));
+    $$('.panel').forEach((p) => p.classList.toggle('active', p.dataset.panel === tab.dataset.tab));
+  });
+}
+
+$('#btn-edit').onclick = () => api.command('edit-mode:toggle');
+$('#btn-edit-2').onclick = () => api.setEditMode(true);
+$('#btn-visible').onclick = () => api.command('overlay:toggle');
+$('#btn-reset-layout').onclick = async () => {
+  config = await api.resetLayout();
+  renderConfig();
+};
+$('#btn-pause').onclick = () => api.command('video:pause');
+$('#btn-skip').onclick = () => api.command('video:skip');
+$('#btn-clear').onclick = () => api.command('video:clear');
+$('#btn-ytdlp-update').onclick = () => api.updateYtdlp();
+$('#test-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const url = $('#test-url').value.trim();
+  if (!url) return;
+  api.command('video:enqueue', { url });
+  $('#test-url').value = '';
+});
+
+// --- Wiring ------------------------------------------------------------
+
+api.onConfig((next) => {
+  config = next;
+  renderConfig();
+});
+api.onDisplays((list) => {
+  displays = list;
+  renderDisplays();
+});
+api.onStatus((status) => {
+  renderChatStatus(status);
+  renderQueue(status);
+});
+api.onYtdlpStatus(renderYtdlp);
+api.onHotkeyErrors(renderHotkeyErrors);
+api.onEditMode(renderEditMode);
+api.onOverlayVisible(renderOverlayVisible);
+
+(async () => {
+  [config, displays] = await Promise.all([api.getConfig(), api.getDisplays()]);
+  renderDisplays();
+  renderConfig();
+  const status = await api.getStatus();
+  renderChatStatus(status);
+  renderQueue(status);
+  renderYtdlp(await api.getYtdlpStatus());
+  renderHotkeyErrors(await api.getHotkeyErrors());
+  renderEditMode(await api.getEditMode());
+  renderOverlayVisible(await api.getOverlayVisible());
+})();
