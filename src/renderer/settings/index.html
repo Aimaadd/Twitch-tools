@@ -27,6 +27,7 @@
           <button class="tab" data-tab="chat">Chat</button>
           <button class="tab" data-tab="video">Vidéos</button>
           <button class="tab" data-tab="subImage">Images IA</button>
+          <button class="tab" data-tab="spotify">Spotify</button>
           <button class="tab" data-tab="hotkeys">Raccourcis</button>
         </nav>
 
@@ -76,6 +77,11 @@
                 <input type="checkbox" data-path="modules.subImage.enabled" />
                 <span class="switch"></span>
                 <span><strong>Images IA (Subs)</strong><small>Les nouveaux subs et subgifts génèrent une image affichée 25 s</small></span>
+              </label>
+              <label class="toggle module-toggle">
+                <input type="checkbox" data-path="modules.spotify.enabled" />
+                <span class="switch"></span>
+                <span><strong>Spotify</strong><small>Mini-player en cours + ajout à la file via le chat (<code>!sr</code>)</small></span>
               </label>
             </div>
             <div class="row">
@@ -388,6 +394,100 @@
           </div>
         </section>
 
+        <!-- Spotify -->
+        <section class="panel" data-panel="spotify">
+          <div class="card">
+            <h2>Connexion Spotify</h2>
+            <div class="ytdlp-status" id="spotify-auth-status">Non connecté</div>
+            <label class="field">
+              <span>Client ID Spotify</span>
+              <input type="text" id="spotify-client-id" data-path="modules.spotify.clientId" placeholder="Colle ton Client ID depuis developer.spotify.com/dashboard" spellcheck="false" />
+              <small>Crée une app sur <code>developer.spotify.com/dashboard</code> (API Web), ajoute l'URI de redirection ci-dessous, puis colle le Client ID ici. Compte Spotify Premium requis pour ajouter à la file.</small>
+            </label>
+            <label class="field">
+              <span>URI de redirection à ajouter dans Spotify</span>
+              <div class="secret-row">
+                <input type="text" id="spotify-redirect-uri" value="http://127.0.0.1:43821/spotify/callback" readonly />
+                <button type="button" id="btn-copy-redirect" class="ghost">Copier</button>
+              </div>
+            </label>
+            <div class="row">
+              <button type="button" id="btn-spotify-connect" class="primary">Connecter Spotify</button>
+              <button type="button" id="btn-spotify-disconnect" class="ghost danger" hidden>Déconnecter</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Position et taille <small class="unit">en pixels de l'écran</small></h2>
+            <div class="rect-grid" data-rect="spotify">
+              <label class="field"><span>X</span><input type="number" data-key="x" min="0" /></label>
+              <label class="field"><span>Y</span><input type="number" data-key="y" min="0" /></label>
+              <label class="field"><span>Largeur</span><input type="number" data-key="w" min="80" /></label>
+              <label class="field"><span>Hauteur</span><input type="number" data-key="h" min="60" /></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Demandes de musiques (Chat Twitch)</h2>
+            <div class="two-cols">
+              <label class="field">
+                <span>Commande chat</span>
+                <input type="text" data-path="modules.spotify.command" spellcheck="false" />
+                <small>Ex : <code>!sr Daft Punk Get Lucky</code> ou <code>!sr https://open.spotify.com/track/…</code></small>
+              </label>
+              <label class="field">
+                <span>Autorisé pour</span>
+                <select data-path="modules.spotify.permission">
+                  <option value="everyone">Tout le monde</option>
+                  <option value="subscriber">Abonnés, VIP et modos</option>
+                  <option value="vip">VIP et modos</option>
+                  <option value="moderator">Modos uniquement</option>
+                  <option value="broadcaster">Moi uniquement</option>
+                </select>
+              </label>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.spotify.allowDirectLinks" />
+              <span class="switch"></span>
+              <span>Accepter aussi les liens Spotify postés sans commande</span>
+            </label>
+            <div class="two-cols">
+              <label class="field">
+                <span>Durée max d'un morceau (secondes)</span>
+                <input type="number" min="0" max="3600" data-path="modules.spotify.maxDuration" />
+                <small>420 = 7 minutes. 0 = pas de limite.</small>
+              </label>
+              <label class="field">
+                <span>Cooldown par viewer (secondes)</span>
+                <input type="number" min="0" max="3600" data-path="modules.spotify.userCooldown" />
+              </label>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.spotify.allowExplicit" />
+              <span class="switch"></span>
+              <span>Autoriser les morceaux explicites</span>
+            </label>
+            <label class="field">
+              <span>Commande modo : passer la musique</span>
+              <input type="text" data-path="modules.spotify.skipCommand" spellcheck="false" />
+            </label>
+          </div>
+
+          <div class="card">
+            <h2>Mini-player</h2>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.spotify.hideWhenPaused" />
+              <span class="switch"></span>
+              <span>Masquer le mini-player quand Spotify est en pause ou fermé</span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.spotify.showToast" />
+              <span class="switch"></span>
+              <span>Afficher une notification lorsqu'un viewer ajoute un morceau</span>
+            </label>
+          </div>
+        </section>
+
         <!-- Raccourcis -->
         <section class="panel" data-panel="hotkeys">
           <div class="card">
@@ -399,12 +499,27 @@
               <label class="field"><span>Passer la vidéo</span><input type="text" class="hotkey" data-path="hotkeys.skipVideo" readonly /></label>
               <label class="field"><span>Pause / reprise de la vidéo</span><input type="text" class="hotkey" data-path="hotkeys.pauseVideo" readonly /></label>
               <label class="field"><span>Passer l'image IA</span><input type="text" class="hotkey" data-path="hotkeys.skipImage" readonly /></label>
+              <label class="field"><span>Passer la musique Spotify</span><input type="text" class="hotkey" data-path="hotkeys.skipSpotify" readonly /></label>
             </div>
           </div>
         </section>
       </main>
 
       <aside>
+        <div class="card spotify-aside-card">
+          <h2>Spotify</h2>
+          <div id="spotify-now-playing" class="now-playing empty">Non connecté</div>
+          <div class="row">
+            <button id="btn-spotify-skip">Passer</button>
+          </div>
+          <h3>Ajouts récents <span id="spotify-recent-count"></span></h3>
+          <ul id="spotify-recent-list" class="queue-list compact"></ul>
+          <form id="test-spotify-form" class="test-form">
+            <input type="text" id="test-spotify-query" placeholder="Titre ou lien Spotify…" spellcheck="false" />
+            <button type="submit">Ajouter</button>
+          </form>
+        </div>
+
         <div class="card queue-card">
           <h2>Vidéo en cours</h2>
           <div id="now-playing" class="now-playing empty">Rien en lecture</div>

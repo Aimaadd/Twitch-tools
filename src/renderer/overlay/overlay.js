@@ -4,10 +4,11 @@ import { createEditor } from './editor.js';
 import chatModule from './modules/chat.js';
 import videoModule from './modules/video.js';
 import subImageModule from './modules/sub-image.js';
+import spotifyModule from './modules/spotify.js';
 
 // To add a module: create modules/<name>.js exporting { id, label, create(root, ctx) },
 // register it here and add its defaults (with `enabled` + `rect`) in src/main/config.js.
-const REGISTRY = [chatModule, videoModule, subImageModule];
+const REGISTRY = [chatModule, videoModule, subImageModule, spotifyModule];
 
 const api = window.api;
 const stage = document.getElementById('stage');
@@ -41,6 +42,7 @@ function scheduleStatus() {
       channel: chat.channel,
       video: instances.get('video')?.getStatus() || null,
       subImage: instances.get('subImage')?.getStatus() || null,
+      spotify: instances.get('spotify')?.getStatus() || null,
     });
   }, 100);
 }
@@ -162,6 +164,7 @@ api.onOverlayVisible((visible) => document.body.classList.toggle('overlay-hidden
 api.onCommand((name, payload) => {
   if (name.startsWith('video:')) instances.get('video')?.command(name, payload);
   else if (name.startsWith('image:')) instances.get('subImage')?.command(name, payload);
+  else if (name.startsWith('spotify:')) instances.get('spotify')?.command(name, payload);
 });
 
 (async () => {

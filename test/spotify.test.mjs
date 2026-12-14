@@ -1,0 +1,201 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+import {
+  canRequestSpotify,
+  extractSpotifyQuery,
+  SpotifyRequestTracker,
+} from '../src/renderer/overlay/lib/spotify-requests.js';
+
+const require = createRequire(import.meta.url);
+const { SpotifyService, parseSpotifyTrackId, normalizeTrack } = require('../src/main/spotify.js');
+
+const SAMPLE_TRACK = {
+  id: '4iV5W9uYEdYUVa79Axb7Rh',
+  uri: 'spotify:track:4iV5W9uYEdYUVa79Axb7Rh',
+  name: 'Get Lucky',
+  artists: [{ name: 'Daft Punk' }, { name: 'Pharrell Williams' }],
+  album: {
+    name: 'Random Access Memories',
+    images: [
+      { width: 640, url: 'https://img/640.jpg' },
+      { width: 300, url: 'https://img/300.jpg' },
+    ],
+  },
+  duration_ms: 248_000,
+  explicit: false,
+  external_urls: { spotify: 'https://open.spotify.com/track/4iV5W9uYEdYUVa79Axb7Rh' },
+};
+
+test('parseSpotifyTrackId handles standard URLs, localized URLs, and Spotify URIs', () => {
+  assert.equal(parseSpotifyTrackId('https://open.spotify.com/track/4iV5W9uYEdYUVa79Axb7Rh?si=abc'), '4iV5W9uYEdYUVa79Axb7Rh');
+  assert.equal(parseSpotifyTrackId('https://open.spotify.com/intl-fr/track/4iV5W9uYEdYUVa79Axb7Rh'), '4iV5W9uYEdYUVa79Axb7Rh');
+  assert.equal(parseSpotifyTrackId('spotify:track:4iV5W9uYEdYUVa79Axb7Rh'), '4iV5W9uYEdYUVa79Axb7Rh');
+  assert.equal(parseSpotifyTrackId('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M'), null);
+  assert.equal(parseSpotifyTrackId('Daft Punk Get Lucky'), null);
+});
+
+test('extractSpotifyQuery and permissions work for !sr commands and direct links', () => {
+  assert.equal(extractSpotifyQuery('!sr Daft Punk Get Lucky', { command: '!sr' }), 'Daft Punk Get Lucky');
+  assert.equal(extractSpotifyQuery('!SR   https://open.spotify.com/track/4iV5W9uYEdYUVa79Axb7Rh', { command: '!sr' }), 'https://open.spotify.com/track/4iV5W9uYEdYUVa79Axb7Rh');
+  assert.equal(extractSpotifyQuery('!sr   ', { command: '!sr' }), null);
+  assert.equal(
+    extractSpotifyQuery('check this https://open.spotify.com/track/4iV5W9uYEdYUVa79Axb7Rh', { command: '!sr', allowDirectLinks: false }),
+    null,
+  );
+  assert.equal(
+    extractSpotifyQuery('check this https://open.spotify.com/track/4iV5W9uYEdYUVa79Axb7Rh', { command: '!sr', allowDirectLinks: true }),
+    'https://open.spotify.com/track/4iV5W9uYEdYUVa79Axb7Rh',
+  );
+
+  assert.equal(canRequestSpotify({}, 'everyone'), true);
+  assert.equal(canRequestSpotify({}, 'subscriber'), false);
+  assert.equal(canRequestSpotify({ subscriber: true }, 'subscriber'), true);
+  assert.equal(canRequestSpotify({ vip: true }, 'moderator'), false);
+  assert.equal(canRequestSpotify({ moderator: true }, 'moderator'), true);
+});
+
+test('SpotifyRequestTracker tracks cooldowns, duplicates, and requester attribution', () => {
+  const tracker = new SpotifyRequestTracker();
+  const track = normalizeTrack(SAMPLE_TRACK);
+  const t0 = 1_000_000;
+
+  assert.equal(tracker.checkCooldown('alice', 60, false, t0).allowed, true);
+  tracker.recordQueued(track, { login: 'alice', displayName: 'Alice' }, t0);
+
+  const cd = tracker.checkCooldown('alice', 60, false, t0 + 15_000);
+  assert.equal(cd.allowed, false);
+  assert.equal(cd.remainingSec, 45);
+  assert.equal(tracker.checkCooldown('alice', 60, true, t0 + 15_000).allowed, true);
+  assert.equal(tracker.checkCooldown('alice', 60, false, t0 + 61_000).allowed, true);
+
+  assert.equal(tracker.isDuplicate(track.id, '', t0 + 10_000), true);
+  assert.equal(tracker.isDuplicate(track.id, '', t0 + 400_000), false);
+  assert.equal(tracker.isDuplicate(track.id, track.id, t0 + 400_000), true);
+  assert.equal(tracker.getRequester(track.id, t0 + 10_000), 'Alice');
+  assert.equal(tracker.getRecent()[0].name, 'Get Lucky');
+});
+
+test('SpotifyService handles PKCE token exchange, refresh, polling, search, queue, and error mapping', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'twitch-spotify-test-'));
+  const authFile = path.join(tmpDir, 'spotify-auth.json');
+  let queueStatus = 204;
+  let playingState = 200;
+  let forceUnauthorizedOnce = true;
+
+  const mockFetch = async (url, opts = {}) => {
+    if (url === 'https://accounts.spotify.com/api/token') {
+      const body = String(opts.body || '');
+      if (body.includes('grant_type=authorization_code')) {
+        return new Response(
+          JSON.stringify({ access_token: 'tok-1', refresh_token: 'ref-1', expires_in: 3600 }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.includes('grant_type=refresh_token')) {
+        return new Response(
+          JSON.stringify({ access_token: 'tok-2', expires_in: 3600 }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+    }
+
+    if (url.endsWith('/v1/me')) {
+      return new Response(
+        JSON.stringify({ id: 'u1', display_name: 'Aimad', product: 'premium' }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+
+    if (url.includes('/v1/me/player/currently-playing')) {
+      if (playingState === 204) return new Response(null, { status: 204 });
+      return new Response(
+        JSON.stringify({ currently_playing_type: 'track', is_playing: true, progress_ms: 42_000, item: SAMPLE_TRACK }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+
+    if (url.includes('/v1/tracks/4iV5W9uYEdYUVa79Axb7Rh')) {
+      if (forceUnauthorizedOnce) {
+        forceUnauthorizedOnce = false;
+        return new Response(null, { status: 401 });
+      }
+      return new Response(JSON.stringify(SAMPLE_TRACK), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+
+    if (url.includes('/v1/search?')) {
+      const explicit = url.includes('explicit-song');
+      return new Response(
+        JSON.stringify({ tracks: { items: [{ ...SAMPLE_TRACK, explicit }] } }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+
+    if (url.includes('/v1/me/player/queue?')) {
+      return new Response(null, { status: queueStatus });
+    }
+
+    if (url.endsWith('/v1/me/player/next')) {
+      return new Response(null, { status: 204 });
+    }
+
+    return new Response(null, { status: 404 });
+  };
+
+  try {
+    const svc = new SpotifyService({ authFile, fetchImpl: mockFetch });
+    assert.equal(svc.getState().connected, false);
+    assert.equal((await svc.queueTrack('Get Lucky')).error, 'not_connected');
+
+    const ex = await svc.exchangeCode({ clientId: 'cid-123', code: 'code-xyz', codeVerifier: 'ver-123' });
+    assert.equal(ex.ok, true);
+    const state = svc.getState();
+    assert.equal(state.connected, true);
+    assert.equal(state.user.displayName, 'Aimad');
+    assert.equal('accessToken' in state, false);
+    assert.equal('refreshToken' in state, false);
+
+    // Poll playing track, then 204 idle
+    await svc.pollNow();
+    assert.equal(svc.getState().playback?.track?.name, 'Get Lucky');
+    assert.equal(svc.getState().playback?.track?.cover, 'https://img/300.jpg');
+    playingState = 204;
+    await svc.pollNow();
+    assert.equal(svc.getState().playback, null);
+
+    // Queue via URL (triggers 401 -> automatic refresh -> retry -> 204 success)
+    const okRes = await svc.queueTrack('https://open.spotify.com/track/4iV5W9uYEdYUVa79Axb7Rh', { maxDuration: 300 });
+    assert.equal(okRes.ok, true);
+    assert.equal(okRes.track.artists, 'Daft Punk, Pharrell Williams');
+
+    // Duration & explicit filters
+    const tooLong = await svc.queueTrack('Get Lucky', { maxDuration: 60 });
+    assert.equal(tooLong.error, 'too_long');
+    const explicitRes = await svc.queueTrack('explicit-song', { allowExplicit: false });
+    assert.equal(explicitRes.error, 'explicit');
+
+    // Error mapping for 403 Premium / 404 No active device
+    queueStatus = 403;
+    assert.equal((await svc.queueTrack('Get Lucky')).error, 'premium_required');
+    queueStatus = 404;
+    assert.equal((await svc.queueTrack('Get Lucky')).error, 'no_device');
+
+    // Skip track
+    const skipRes = await svc.skip();
+    assert.equal(skipRes.ok, true);
+
+    svc.disconnect();
+    assert.equal(svc.getState().connected, false);
+    assert.equal(fs.existsSync(authFile), false);
+    svc.destroy();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

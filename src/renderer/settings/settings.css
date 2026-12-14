@@ -422,7 +422,8 @@ aside {
 }
 
 .queue-card,
-.image-card {
+.image-card,
+.spotify-aside-card {
   flex-shrink: 0;
 }
 
@@ -445,6 +446,27 @@ aside {
 .platform-badge.submysterygift { background: linear-gradient(135deg, #9146ff, #ff4d94); }
 .platform-badge.recipient { background: #3b82f6; }
 .platform-badge.test { background: #3a3a44; }
+.platform-badge.spotify { background: #1db954; color: #0b0b0d; }
+
+.spotify-np-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.spotify-np-cover {
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #121215;
+}
+
+.spotify-np-info {
+  flex: 1;
+  min-width: 0;
+}
 
 .now-playing {
   display: flex;

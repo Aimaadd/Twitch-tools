@@ -18,6 +18,7 @@ const DEFAULTS = {
     skipVideo: 'Control+Shift+F11',
     pauseVideo: 'Control+Shift+F12',
     skipImage: 'Control+Shift+F8',
+    skipSpotify: 'Control+Shift+F7',
   },
   modules: {
     chat: {
@@ -75,6 +76,20 @@ const DEFAULTS = {
       blockedWords: [],
       skipCommand: '!imgskip',
       clearCommand: '!imgclear',
+    },
+    spotify: {
+      enabled: true,
+      rect: { x: 0.01, y: 0.87, w: 0.24, h: 0.11 },
+      clientId: '',
+      command: '!sr',
+      allowDirectLinks: false,
+      permission: 'everyone',
+      maxDuration: 420,
+      userCooldown: 60,
+      allowExplicit: true,
+      hideWhenPaused: false,
+      showToast: true,
+      skipCommand: '!srskip',
     },
   },
 };
