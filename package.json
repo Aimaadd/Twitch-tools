@@ -1,7 +1,7 @@
 {
   "name": "twitch-tools",
   "productName": "Twitch Overlay",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Overlay Twitch modulable, toujours au premier plan : chat, vidéos, images IA et Spotify.",
   "main": "src/main/main.js",
   "scripts": {
