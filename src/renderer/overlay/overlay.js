@@ -5,10 +5,11 @@ import chatModule from './modules/chat.js';
 import videoModule from './modules/video.js';
 import subImageModule from './modules/sub-image.js';
 import spotifyModule from './modules/spotify.js';
+import youtubeModule from './modules/youtube.js';
 
 // To add a module: create modules/<name>.js exporting { id, label, create(root, ctx) },
 // register it here and add its defaults (with `enabled` + `rect`) in src/main/config.js.
-const REGISTRY = [chatModule, videoModule, subImageModule, spotifyModule];
+const REGISTRY = [chatModule, videoModule, youtubeModule, subImageModule, spotifyModule];
 
 const api = window.api;
 const stage = document.getElementById('stage');
@@ -41,6 +42,7 @@ function scheduleStatus() {
       chat: chat.state,
       channel: chat.channel,
       video: instances.get('video')?.getStatus() || null,
+      youtube: instances.get('youtube')?.getStatus() || null,
       subImage: instances.get('subImage')?.getStatus() || null,
       spotify: instances.get('spotify')?.getStatus() || null,
     });
@@ -181,6 +183,7 @@ api.onCommand((name, payload) => {
   if (name === 'reward:capture:start') rewardCaptureTarget = payload?.target || null;
   else if (name === 'reward:capture:cancel') rewardCaptureTarget = null;
   else if (name.startsWith('video:')) instances.get('video')?.command(name, payload);
+  else if (name.startsWith('youtube:')) instances.get('youtube')?.command(name, payload);
   else if (name.startsWith('image:')) instances.get('subImage')?.command(name, payload);
   else if (name.startsWith('spotify:')) instances.get('spotify')?.command(name, payload);
 });

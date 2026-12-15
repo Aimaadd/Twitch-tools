@@ -1004,4 +1004,181 @@ body.editing .module.dragging .module-frame {
   color: #1db954;
 }
 
+/* ---------- Personal YouTube Watch module ---------- */
+
+.ytwatch-module {
+  --ytwatch-opacity: 1;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.ytwatch-card {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(10, 10, 14, 0.84);
+  border: 1px solid rgba(255, 0, 51, 0.35);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.6);
+  opacity: var(--ytwatch-opacity);
+  animation: card-in 0.25s ease-out;
+  transition: opacity 0.2s ease;
+}
+
+.ytwatch-module.playing .ytwatch-card {
+  display: flex;
+}
+
+.ytwatch-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #000;
+}
+
+.ytwatch-progress {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
+}
+
+.ytwatch-progress .bar {
+  height: 100%;
+  width: 0;
+  background: #ff0033;
+  transition: width 0.5s linear;
+}
+
+.ytwatch-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  font-size: 13px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.ytwatch-module.compact .ytwatch-progress,
+.ytwatch-module.compact .ytwatch-info {
+  display: none;
+}
+
+.ytwatch-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.ytwatch-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ytwatch-pill {
+  display: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.12);
+  color: #efeff1;
+}
+
+.ytwatch-module.paused .ytwatch-pill.paused-pill {
+  display: inline;
+  color: #ffd166;
+}
+
+.ytwatch-module.muted .ytwatch-pill.muted-pill {
+  display: inline;
+  color: #ff8a8c;
+}
+
+.ytwatch-module.looping .ytwatch-pill.loop-pill {
+  display: inline;
+  color: #8ce99a;
+}
+
+.ytwatch-pill.rate-pill {
+  display: inline;
+  color: #d9c4ff;
+}
+
+.ytwatch-pill.rate-pill[hidden] {
+  display: none;
+}
+
+.ytwatch-time {
+  flex-shrink: 0;
+  color: #adadb8;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.ytwatch-toasts {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px;
+  pointer-events: none;
+}
+
+.ytwatch-module.playing:not(.compact) .ytwatch-toasts {
+  bottom: 44px;
+}
+
+.ytwatch-toast {
+  max-width: 100%;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  background: rgba(20, 18, 28, 0.94);
+  border-left: 3px solid #ff0033;
+  animation: card-in 0.2s ease-out;
+  transition: opacity 0.5s;
+}
+
+.ytwatch-toast.ok { border-color: #00c853; }
+.ytwatch-toast.warn { border-color: #ffb300; }
+.ytwatch-toast.error { border-color: #ff4d4f; }
+.ytwatch-toast.fading { opacity: 0; }
+
+.ytwatch-placeholder {
+  display: none;
+  position: absolute;
+  inset: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.45);
+  text-align: center;
+  padding: 16px;
+}
+
+.ytwatch-module.editing:not(.playing) .ytwatch-placeholder {
+  display: flex;
+}
+
+.ph-icon.yt-icon {
+  font-size: 44px;
+  color: #ff0033;
+}
+
+
 

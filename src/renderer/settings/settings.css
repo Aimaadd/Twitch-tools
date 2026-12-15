@@ -151,19 +151,21 @@ aside {
 
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-bottom: 16px;
   padding: 4px;
   background: var(--surface);
   border-radius: 10px;
   width: fit-content;
+  max-width: 100%;
 }
 
 .tab {
   border: none;
   background: transparent;
   color: var(--muted);
-  padding: 8px 18px;
+  padding: 8px 15px;
 }
 
 .tab.active {
@@ -581,3 +583,69 @@ button.capturing {
 .test-form input {
   flex: 1;
 }
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button.icon.play-icon {
+  font-size: 13px;
+}
+
+button.icon.play-icon:hover {
+  color: var(--ok);
+}
+
+.yt-aside-card {
+  flex-shrink: 0;
+}
+
+.card-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.yt-np-thumb {
+  width: 72px;
+  height: 42px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #121215;
+}
+
+.yt-seek-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.yt-seek-row input[type='range'] {
+  flex: 1;
+  accent-color: #ff0033;
+}
+
+.yt-time-val {
+  min-width: 44px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.yt-feedback {
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  background: var(--surface-2);
+  border-left: 3px solid var(--danger);
+  color: #ffb4b5;
+}
+
+.yt-feedback[hidden] {
+  display: none;
+}
+

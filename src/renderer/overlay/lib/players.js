@@ -77,6 +77,9 @@ export class YouTubePlayer {
     this.opts = opts;
     this.item = item;
     this.player = null;
+    this.volume = Number.isFinite(opts.volume) ? opts.volume : 50;
+    this.muted = !!opts.muted;
+    this.playbackRate = Number.isFinite(opts.playbackRate) ? opts.playbackRate : 1;
     this.paused = false;
     this.destroyed = false;
     this.started = false;
@@ -109,8 +112,10 @@ export class YouTubePlayer {
           },
           events: {
             onReady: (e) => {
-              e.target.setVolume(opts.volume);
-              e.target.unMute();
+              e.target.setVolume(this.volume);
+              if (this.muted) e.target.mute();
+              else e.target.unMute();
+              if (this.playbackRate !== 1) e.target.setPlaybackRate?.(this.playbackRate);
               e.target.playVideo();
             },
             onStateChange: (e) => this.onState(e.data),
@@ -123,28 +128,95 @@ export class YouTubePlayer {
 
   onState(state) {
     const YT = window.YT;
-    if (state === YT.PlayerState.PLAYING && !this.started) {
-      this.started = true;
-      const data = this.player.getVideoData?.() || {};
-      this.opts.onStart?.({ duration: this.player.getDuration() - (this.item.start || 0), title: data.title, author: data.author });
-      this.poll = setInterval(() => {
-        if (!this.player?.getCurrentTime) return;
-        this.opts.onProgress?.(this.player.getCurrentTime(), this.player.getDuration());
-      }, 500);
+    if (state === YT.PlayerState.PLAYING) {
+      if (this.paused) {
+        this.paused = false;
+        this.opts.onPauseChange?.(false);
+      }
+      if (!this.started) {
+        this.started = true;
+        const data = this.player.getVideoData?.() || {};
+        const totalDuration = this.player.getDuration?.() || 0;
+        this.opts.onStart?.({
+          duration: Math.max(0, totalDuration - (this.item.start || 0)),
+          totalDuration,
+          title: data.title,
+          author: data.author,
+        });
+        this.poll = setInterval(() => {
+          if (!this.player?.getCurrentTime) return;
+          this.opts.onProgress?.(this.player.getCurrentTime(), this.player.getDuration());
+        }, 500);
+      }
+    } else if (state === YT.PlayerState.PAUSED) {
+      if (!this.paused) {
+        this.paused = true;
+        this.opts.onPauseChange?.(true);
+      }
+    } else if (state === YT.PlayerState.ENDED) {
+      this.opts.onEnd();
     }
-    if (state === YT.PlayerState.ENDED) this.opts.onEnd();
+  }
+
+  play() {
+    if (!this.player) return;
+    this.paused = false;
+    this.player.playVideo?.();
+  }
+
+  pause() {
+    if (!this.player) return;
+    this.paused = true;
+    this.player.pauseVideo?.();
   }
 
   togglePause() {
     if (!this.player) return false;
     this.paused = !this.paused;
-    if (this.paused) this.player.pauseVideo();
-    else this.player.playVideo();
+    if (this.paused) this.player.pauseVideo?.();
+    else this.player.playVideo?.();
     return this.paused;
   }
 
+  seekTo(seconds) {
+    if (!this.player?.seekTo) return;
+    const duration = this.getDuration();
+    const target = Math.max(0, duration > 0 ? Math.min(seconds, duration) : seconds);
+    this.player.seekTo(target, true);
+    this.opts.onProgress?.(target, duration);
+  }
+
+  seekBy(deltaSeconds) {
+    if (!this.player?.getCurrentTime) return;
+    this.seekTo(this.getCurrentTime() + deltaSeconds);
+  }
+
+  getCurrentTime() {
+    return this.player?.getCurrentTime?.() || 0;
+  }
+
+  getDuration() {
+    return this.player?.getDuration?.() || 0;
+  }
+
   setVolume(v) {
+    this.volume = v;
     this.player?.setVolume?.(v);
+  }
+
+  setMuted(muted) {
+    this.muted = !!muted;
+    if (!this.player) return;
+    if (this.muted) this.player.mute?.();
+    else {
+      this.player.unMute?.();
+      this.player.setVolume?.(this.volume);
+    }
+  }
+
+  setPlaybackRate(rate) {
+    this.playbackRate = rate;
+    this.player?.setPlaybackRate?.(rate);
   }
 
   destroy() {
