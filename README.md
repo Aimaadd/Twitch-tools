@@ -6,6 +6,7 @@ Overlay Twitch modulable en Electron, toujours au premier plan par-dessus les je
 
 - **Chat Twitch anonyme** : lecture en temps réel via IRC sans mot de passe ni token OAuth, badges, emotes tierces, filtrage des bots et des commandes.
 - **Lecteur vidéo du chat** : YouTube/Shorts, TikTok, Instagram Reels, X — déclenchable via chat libre, **Points de chaîne Twitch** (détection en 1 clic) ou **crédits Sub / Gift Sub**, avec gestion auto de `yt-dlp`.
+- **Lecteur YouTube personnel** : permet de regarder ses propres vidéos YouTube (classiques, Shorts, Lives) directement sur l'overlay, sans limite de durée ni interférence du chat, avec barre de progression interactive (seek), `-10 s / +10 s`, volume/muet, vitesse (`0.5×`–`2×`), boucle, opacité réglable, file personnelle et historique récent.
 - **Images IA (Subs, Gift Subs & Points de chaîne)** : génération d'image affichée **25 secondes** via `!img <prompt>` (crédits Sub / Gift Sub / don manuel `!imggive`) ou directement via **Points de chaîne** (Pollinations, OpenAI, Google Gemini/Imagen, Custom).
 - **Spotify (Mini-Player + File d'attente)** : affiche en direct la musique Spotify en cours et permet d'ajouter des chansons via chat (`!sr`), **Points de chaîne** ou **crédits Sub / Gift Sub** (OAuth PKCE, compte Spotify Premium requis).
 - **Overlay modulable** : déplacement et redimensionnement visuel des modules en mode édition, positions sauvegardées en fractions d'écran (adaptatif au DPI / multi-écrans), masquage possible de la capture (OBS/Discord).
@@ -39,6 +40,7 @@ Commandes npm équivalentes :
 
 | Action | Raccourci |
 | --- | --- |
+| Lecture / pause Lecteur YouTube | `Ctrl + Shift + F6` |
 | Passer la musique Spotify | `Ctrl + Shift + F7` |
 | Passer l'image IA en cours | `Ctrl + Shift + F8` |
 | Activer / quitter le mode édition | `Ctrl + Shift + F9` |
@@ -63,7 +65,7 @@ src/
 ├── preload/
 │   └── preload.js       # Passerelle IPC sécurisée (contextBridge)
 └── renderer/
-    ├── overlay/         # Fenêtre overlay transparente, éditeur de layout et modules (chat, video, subImage, spotify)
+    ├── overlay/         # Fenêtre overlay transparente, éditeur de layout et modules (chat, video, youtube, subImage, spotify)
     └── settings/        # Fenêtre de configuration
 ```
 

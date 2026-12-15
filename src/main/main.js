@@ -212,6 +212,11 @@ function registerHotkeys() {
     pauseVideo: () => runCommand('video:pause'),
     skipImage: () => runCommand('image:skip'),
     skipSpotify: () => runCommand('spotify:skip'),
+    youtubePause: () => runCommand('youtube:pause'),
+    youtubeStop: () => runCommand('youtube:stop'),
+    youtubeSeekBack: () => runCommand('youtube:seek-by', { delta: -10 }),
+    youtubeSeekForward: () => runCommand('youtube:seek-by', { delta: 10 }),
+    youtubeMute: () => runCommand('youtube:toggle-mute'),
   };
   for (const [key, handler] of Object.entries(bindings)) {
     const accel = (hotkeys[key] || '').trim();
@@ -363,6 +368,8 @@ function refreshTrayMenu() {
         click: () => runCommand('overlay:toggle'),
       },
       { label: 'Passer la vidéo', accelerator: hotkeys.skipVideo, click: () => runCommand('video:skip') },
+      { label: 'Lecture / pause YouTube', accelerator: hotkeys.youtubePause || undefined, click: () => runCommand('youtube:pause') },
+      { label: 'Arrêter YouTube', accelerator: hotkeys.youtubeStop || undefined, click: () => runCommand('youtube:stop') },
       { label: "Passer l'image IA", accelerator: hotkeys.skipImage, click: () => runCommand('image:skip') },
       { label: 'Passer la musique Spotify', accelerator: hotkeys.skipSpotify, click: () => runCommand('spotify:skip') },
       { type: 'separator' },
