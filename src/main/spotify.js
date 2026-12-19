@@ -11,6 +11,7 @@ const SCOPES = 'user-read-currently-playing user-read-playback-state user-modify
 const POLL_INTERVAL_MS = 3000;
 const AUTH_TIMEOUT_MS = 5 * 60_000;
 const REQUEST_TIMEOUT_MS = 15_000;
+const VIDEO_RESUME_DELAY_MS = 1200;
 
 function base64url(buf) {
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -63,11 +64,12 @@ function callbackPageHtml(ok, title, subtitle) {
 }
 
 class SpotifyService extends EventEmitter {
-  constructor({ authFile, fetchImpl = globalThis.fetch, openExternal = null } = {}) {
+  constructor({ authFile, fetchImpl = globalThis.fetch, openExternal = null, videoResumeDelayMs = VIDEO_RESUME_DELAY_MS } = {}) {
     super();
     this.authFile = authFile;
     this.fetchImpl = fetchImpl;
     this.openExternal = openExternal;
+    this.videoResumeDelayMs = videoResumeDelayMs;
 
     this.auth = null;
     this.authState = 'disconnected';
@@ -78,6 +80,12 @@ class SpotifyService extends EventEmitter {
     this.pollTimer = null;
     this.pollingInFlight = false;
     this.retryAfterUntil = 0;
+
+    this.videoActive = false;
+    this.pausedForVideo = false;
+    this.pausedDeviceId = '';
+    this.videoResumeTimer = null;
+    this.videoTransition = Promise.resolve();
 
     this.refreshing = null;
     this.authServer = null;
@@ -111,6 +119,7 @@ class SpotifyService extends EventEmitter {
     this.playback = null;
     this.authState = state;
     this.authMessage = message;
+    this.resetVideoDucking();
     if (this.authFile) {
       fs.rmSync(this.authFile, { force: true });
     }
@@ -517,7 +526,131 @@ class SpotifyService extends EventEmitter {
     }
   }
 
+  // --- Auto pause / resume during overlay videos -------------------------
+
+  resetVideoDucking() {
+    clearTimeout(this.videoResumeTimer);
+    this.videoResumeTimer = null;
+    this.videoActive = false;
+    this.pausedForVideo = false;
+    this.pausedDeviceId = '';
+  }
+
+  enqueueVideoTransition(fn) {
+    this.videoTransition = this.videoTransition.then(fn, fn);
+    return this.videoTransition;
+  }
+
+  scheduleVideoResume() {
+    clearTimeout(this.videoResumeTimer);
+    this.videoResumeTimer = setTimeout(() => {
+      this.videoResumeTimer = null;
+      if (!this.videoActive) {
+        this.enqueueVideoTransition(() => this.resumeAfterVideo());
+      }
+    }, this.videoResumeDelayMs);
+  }
+
+  setVideoActive(active) {
+    const next = !!active;
+    if (next === this.videoActive) return this.videoTransition;
+    this.videoActive = next;
+    clearTimeout(this.videoResumeTimer);
+    this.videoResumeTimer = null;
+
+    if (next) {
+      return this.enqueueVideoTransition(() => this.pauseForVideo());
+    }
+    if (this.videoResumeDelayMs <= 0) {
+      return this.enqueueVideoTransition(() => this.resumeAfterVideo());
+    }
+    this.scheduleVideoResume();
+    return this.videoTransition;
+  }
+
+  async getPlayerState() {
+    try {
+      const res = await this.apiFetch('/me/player');
+      if (res.status === 204) return { active: false, playing: false, deviceId: '' };
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => null);
+      if (!data) return null;
+      return {
+        active: true,
+        playing: !!data.is_playing,
+        deviceId: data.device?.id || '',
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async pauseForVideo() {
+    if (!this.videoActive || !this.auth?.refreshToken || this.pausedForVideo) return { ok: false, skipped: true };
+
+    const state = await this.getPlayerState();
+    const isPlaying = state ? state.playing : !!this.playback?.playing;
+    const deviceId = state?.deviceId || '';
+    if (!isPlaying || !this.videoActive) return { ok: false, skipped: true };
+
+    try {
+      let endpoint = deviceId ? `/me/player/pause?device_id=${encodeURIComponent(deviceId)}` : '/me/player/pause';
+      let res = await this.apiFetch(endpoint, { method: 'PUT' });
+      if (res.status === 404 && deviceId) {
+        res = await this.apiFetch('/me/player/pause', { method: 'PUT' });
+      }
+      if (res.status === 204 || res.ok) {
+        this.pausedForVideo = true;
+        this.pausedDeviceId = deviceId;
+        if (this.playback) {
+          this.playback = { ...this.playback, playing: false, fetchedAt: Date.now() };
+          this.emitState();
+        }
+        if (!this.videoActive) {
+          this.scheduleVideoResume();
+        }
+        return { ok: true };
+      }
+      return { ok: false, error: res.status === 403 ? 'premium_required' : res.status === 404 ? 'no_device' : 'failed' };
+    } catch {
+      return { ok: false, error: 'failed' };
+    }
+  }
+
+  async resumeAfterVideo() {
+    if (this.videoActive || !this.pausedForVideo) return { ok: false, skipped: true };
+    const deviceId = this.pausedDeviceId;
+    this.pausedForVideo = false;
+    this.pausedDeviceId = '';
+
+    if (!this.auth?.refreshToken) return { ok: false, skipped: true };
+
+    // Avoid disturbing playback if the user manually resumed Spotify while the video was playing.
+    const state = await this.getPlayerState();
+    if (state?.playing) return { ok: true, alreadyPlaying: true };
+
+    try {
+      let res = await this.apiFetch('/me/player/play', { method: 'PUT' });
+      if (res.status === 404 && deviceId) {
+        res = await this.apiFetch(`/me/player/play?device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT' });
+      }
+      if (res.status === 204 || res.ok) {
+        if (this.playback) {
+          this.playback = { ...this.playback, playing: true, fetchedAt: Date.now() };
+          this.emitState();
+        }
+        setTimeout(() => this.pollNow(), 400).unref?.();
+        return { ok: true };
+      }
+      return { ok: false, error: res.status === 403 ? 'premium_required' : res.status === 404 ? 'no_device' : 'failed' };
+    } catch {
+      return { ok: false, error: 'failed' };
+    }
+  }
+
   destroy() {
+    clearTimeout(this.videoResumeTimer);
+    this.videoResumeTimer = null;
     this.stopPolling();
     this.stopAuthServer();
   }

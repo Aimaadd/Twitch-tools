@@ -38,16 +38,24 @@ export function parseVideoLink(raw) {
 
   if (hostMatches(host, YT_HOSTS)) {
     let id = '';
+    let isShort = false;
+    let isLive = false;
     if (host === 'youtu.be') id = path.slice(1).split('/')[0];
     else if (url.searchParams.get('v')) id = url.searchParams.get('v');
     else {
-      const m = /^\/(?:shorts|live|embed|v)\/([\w-]{11})/.exec(path);
-      if (m) id = m[1];
+      const m = /^\/(shorts|live|embed|v)\/([\w-]{11})/.exec(path);
+      if (m) {
+        id = m[2];
+        isShort = m[1] === 'shorts';
+        isLive = m[1] === 'live';
+      }
     }
     if (!/^[\w-]{11}$/.test(id)) return null;
     return {
       platform: 'youtube',
       id,
+      isShort,
+      isLive,
       start: parseStart(url.searchParams.get('t') || url.searchParams.get('start')),
       url: `https://www.youtube.com/watch?v=${id}`,
     };

@@ -187,3 +187,81 @@ export class YouTubeWatchStore {
     this.history.length = 0;
   }
 }
+
+/**
+ * Detects video completion on YouTube embeds even when YouTube Shorts
+ * natively auto-loop inside the iframe without emitting YT.PlayerState.ENDED,
+ * or when the final ENDED state event is missed.
+ */
+export class YouTubeEndDetector {
+  constructor({ isLive = false } = {}) {
+    this.isLive = !!isLive;
+    this.maxTime = 0;
+    this.lastTime = -1;
+    this.stalledNearEndTicks = 0;
+    this.ignoreWrapUntil = 0;
+    this.ended = false;
+  }
+
+  noteSeek(targetSeconds, now = Date.now()) {
+    const t = Number.isFinite(targetSeconds) && targetSeconds >= 0 ? targetSeconds : 0;
+    this.maxTime = t;
+    this.lastTime = t;
+    this.stalledNearEndTicks = 0;
+    this.ended = false;
+    this.ignoreWrapUntil = now + 1500;
+  }
+
+  markEnded() {
+    if (this.ended) return false;
+    this.ended = true;
+    return true;
+  }
+
+  check({ currentTime, duration, state, paused = false, now = Date.now() }) {
+    if (this.ended) return false;
+    if (state === 0) {
+      this.ended = true;
+      return true;
+    }
+    if (this.isLive || !Number.isFinite(duration) || duration <= 1) return false;
+    if (!Number.isFinite(currentTime) || currentTime < 0) return false;
+
+    if (now >= this.ignoreWrapUntil) {
+      const nearEndThreshold = Math.min(2.0, duration * 0.25);
+      const wrapJump = Math.min(2.0, duration * 0.4);
+      const startZone = Math.min(2.0, duration * 0.35);
+
+      // Native Short loop: playback reached the end and suddenly jumped back to ~0s.
+      if (
+        this.maxTime >= duration - nearEndThreshold &&
+        currentTime < this.maxTime - wrapJump &&
+        currentTime <= startZone
+      ) {
+        this.ended = true;
+        return true;
+      }
+
+      // Stalled right at the end without firing ENDED (Shorts sometimes report a rounded-up duration).
+      if (
+        !paused &&
+        state === 1 &&
+        currentTime >= duration - Math.min(1.5, duration * 0.2) &&
+        this.lastTime >= 0 &&
+        Math.abs(currentTime - this.lastTime) < 0.02
+      ) {
+        this.stalledNearEndTicks += 1;
+        if (this.stalledNearEndTicks >= 6) {
+          this.ended = true;
+          return true;
+        }
+      } else {
+        this.stalledNearEndTicks = 0;
+      }
+    }
+
+    if (currentTime > this.maxTime) this.maxTime = currentTime;
+    this.lastTime = currentTime;
+    return false;
+  }
+}

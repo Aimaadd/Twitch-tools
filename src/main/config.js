@@ -128,6 +128,7 @@ const DEFAULTS = {
       userCooldown: 60,
       allowExplicit: true,
       hideWhenPaused: false,
+      pauseOnVideo: true,
       showToast: true,
       skipCommand: '!srskip',
     },

@@ -230,6 +230,17 @@ function registerHotkeys() {
   sendSettings('hotkeys:errors', hotkeyErrors);
 }
 
+function syncSpotifyVideoDucking(status = lastStatus) {
+  if (!spotify) return;
+  const enabled = config?.get()?.modules?.spotify?.pauseOnVideo !== false;
+  if (!enabled) {
+    spotify.resetVideoDucking();
+    return;
+  }
+  const hasActiveVideo = !!(status?.video?.current || status?.youtube?.current);
+  spotify.setVideoActive(hasActiveVideo);
+}
+
 function applyConfigChange(before, after) {
   if (before.display.id !== after.display.id) placeOverlay();
   if (before.display.hideFromCapture !== after.display.hideFromCapture && overlay) {
@@ -238,6 +249,9 @@ function applyConfigChange(before, after) {
   if (JSON.stringify(before.hotkeys) !== JSON.stringify(after.hotkeys)) registerHotkeys();
   if (!!before.modules?.spotify?.enabled !== !!after.modules?.spotify?.enabled) {
     spotify?.setPollingEnabled(!!after.modules?.spotify?.enabled);
+  }
+  if ((before.modules?.spotify?.pauseOnVideo !== false) !== (after.modules?.spotify?.pauseOnVideo !== false)) {
+    syncSpotifyVideoDucking();
   }
   if (before.updates?.githubToken !== after.updates?.githubToken) {
     updater?.setToken(after.updates?.githubToken);
@@ -267,6 +281,7 @@ function registerIpc() {
 
   ipcMain.on('status:report', (_e, status) => {
     lastStatus = status;
+    syncSpotifyVideoDucking(status);
     sendSettings('status:changed', status);
   });
   ipcMain.handle('status:get', () => lastStatus);

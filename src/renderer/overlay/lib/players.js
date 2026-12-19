@@ -2,6 +2,8 @@
 //   new XPlayer(stage, item, { volume, onStart, onEnd, onError, onProgress })
 //   .togglePause() -> boolean (paused), .setVolume(0..100), .destroy()
 
+import { YouTubeEndDetector } from './youtube-watch.js';
+
 export class FilePlayer {
   constructor(stage, item, opts) {
     this.opts = opts;
@@ -84,6 +86,7 @@ export class YouTubePlayer {
     this.destroyed = false;
     this.started = false;
     this.poll = null;
+    this.endDetector = new YouTubeEndDetector({ isLive: !!item.isLive });
     const host = document.createElement('div');
     host.className = 'player-embed';
     const target = document.createElement('div');
@@ -104,6 +107,7 @@ export class YouTubePlayer {
             controls: 0,
             disablekb: 1,
             fs: 0,
+            loop: 0,
             rel: 0,
             playsinline: 1,
             iv_load_policy: 3,
@@ -112,6 +116,7 @@ export class YouTubePlayer {
           },
           events: {
             onReady: (e) => {
+              e.target.setLoop?.(false);
               e.target.setVolume(this.volume);
               if (this.muted) e.target.mute();
               else e.target.unMute();
@@ -144,9 +149,24 @@ export class YouTubePlayer {
           author: data.author,
         });
         this.poll = setInterval(() => {
-          if (!this.player?.getCurrentTime) return;
-          this.opts.onProgress?.(this.player.getCurrentTime(), this.player.getDuration());
-        }, 500);
+          if (this.destroyed || !this.player?.getCurrentTime) return;
+          const currentTime = this.player.getCurrentTime();
+          const duration = this.player.getDuration();
+          const playerState = this.player.getPlayerState?.();
+          if (
+            this.endDetector.check({
+              currentTime,
+              duration,
+              state: playerState,
+              paused: this.paused,
+            })
+          ) {
+            this.player.pauseVideo?.();
+            this.opts.onEnd();
+            return;
+          }
+          this.opts.onProgress?.(currentTime, duration);
+        }, 250);
       }
     } else if (state === YT.PlayerState.PAUSED) {
       if (!this.paused) {
@@ -154,7 +174,9 @@ export class YouTubePlayer {
         this.opts.onPauseChange?.(true);
       }
     } else if (state === YT.PlayerState.ENDED) {
-      this.opts.onEnd();
+      if (this.endDetector.markEnded()) {
+        this.opts.onEnd();
+      }
     }
   }
 
@@ -182,6 +204,7 @@ export class YouTubePlayer {
     if (!this.player?.seekTo) return;
     const duration = this.getDuration();
     const target = Math.max(0, duration > 0 ? Math.min(seconds, duration) : seconds);
+    this.endDetector.noteSeek(target);
     this.player.seekTo(target, true);
     this.opts.onProgress?.(target, duration);
   }

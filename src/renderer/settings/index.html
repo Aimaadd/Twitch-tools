@@ -97,7 +97,7 @@
           </div>
 
           <div class="card">
-            <h2>Mises à jour <span class="pill" id="app-version-pill">v1.2.1</span></h2>
+            <h2>Mises à jour <span class="pill" id="app-version-pill">v1.2.2</span></h2>
             <div class="ytdlp-status" id="updater-status">Vérification…</div>
             <div class="row">
               <button type="button" id="btn-update-check">Vérifier les mises à jour</button>
@@ -730,7 +730,15 @@
           </div>
 
           <div class="card">
-            <h2>Mini-player</h2>
+            <h2>Mini-player &amp; lecture</h2>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.spotify.pauseOnVideo" />
+              <span class="switch"></span>
+              <span>
+                Mettre Spotify en pause lorsqu'une vidéo se lance
+                <small>La musique est automatiquement relancée une fois la vidéo terminée (si c'est l'overlay qui l'avait mise en pause).</small>
+              </span>
+            </label>
             <label class="toggle">
               <input type="checkbox" data-path="modules.spotify.hideWhenPaused" />
               <span class="switch"></span>

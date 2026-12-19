@@ -199,3 +199,99 @@ test('SpotifyService handles PKCE token exchange, refresh, polling, search, queu
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('SpotifyService auto-pauses when a video starts and resumes when it ends', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'twitch-spotify-duck-'));
+  const authFile = path.join(tmpDir, 'spotify-auth.json');
+  let isPlaying = true;
+  let playWithoutDevice404 = true;
+  const calls = [];
+
+  const mockFetch = async (url, opts = {}) => {
+    if (url === 'https://accounts.spotify.com/api/token') {
+      return new Response(
+        JSON.stringify({ access_token: 'tok-duck', refresh_token: 'ref-duck', expires_in: 3600 }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    if (url.endsWith('/v1/me')) {
+      return new Response(JSON.stringify({ id: 'u1', display_name: 'Aimad', product: 'premium' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (url.endsWith('/v1/me/player')) {
+      return new Response(JSON.stringify({ is_playing: isPlaying, device: { id: 'dev-42' } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (url.includes('/v1/me/player/pause')) {
+      calls.push({ method: opts.method, url });
+      isPlaying = false;
+      return new Response(null, { status: 204 });
+    }
+    if (url.includes('/v1/me/player/play')) {
+      calls.push({ method: opts.method, url });
+      if (playWithoutDevice404 && !url.includes('device_id=dev-42')) {
+        return new Response(null, { status: 404 });
+      }
+      isPlaying = true;
+      return new Response(null, { status: 204 });
+    }
+    if (url.includes('/v1/me/player/currently-playing')) {
+      return new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 404 });
+  };
+
+  try {
+    const svc = new SpotifyService({ authFile, fetchImpl: mockFetch, videoResumeDelayMs: 40 });
+    await svc.exchangeCode({ clientId: 'cid-123', code: 'code-xyz', codeVerifier: 'ver-123' });
+
+    // 1. Video starts while Spotify is playing -> pauses Spotify
+    await svc.setVideoActive(true);
+    assert.equal(isPlaying, false);
+    assert.equal(calls.filter((c) => c.url.includes('/player/pause')).length, 1);
+
+    // 2. Video ends, but another video starts 15ms later (within 40ms debounce) -> NO resume blip
+    svc.setVideoActive(false);
+    await new Promise((r) => setTimeout(r, 15));
+    await svc.setVideoActive(true);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(isPlaying, false);
+    assert.equal(calls.filter((c) => c.url.includes('/player/play')).length, 0);
+
+    // 3. Final video ends -> resumes Spotify after debounce (with device_id retry on 404)
+    svc.setVideoActive(false);
+    await new Promise((r) => setTimeout(r, 80));
+    await svc.videoTransition;
+    assert.equal(isPlaying, true);
+    assert.equal(calls.filter((c) => c.url.includes('/player/play?device_id=dev-42')).length, 1);
+
+    // 4. Spotify is ALREADY paused before video starts -> should NOT pause or resume it
+    calls.length = 0;
+    isPlaying = false;
+    await svc.setVideoActive(true);
+    svc.setVideoActive(false);
+    await new Promise((r) => setTimeout(r, 80));
+    await svc.videoTransition;
+    assert.equal(isPlaying, false);
+    assert.equal(calls.length, 0);
+
+    // 5. User manually resumes Spotify mid-video -> ending video does NOT call /play again
+    calls.length = 0;
+    isPlaying = true;
+    await svc.setVideoActive(true);
+    assert.equal(isPlaying, false);
+    isPlaying = true; // User clicked Play in Spotify manually
+    svc.setVideoActive(false);
+    await new Promise((r) => setTimeout(r, 80));
+    await svc.videoTransition;
+    assert.equal(calls.filter((c) => c.url.includes('/player/play')).length, 0);
+
+    svc.destroy();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

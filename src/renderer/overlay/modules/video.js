@@ -260,6 +260,8 @@ export default {
         id: crypto.randomUUID(),
         platform: link.platform,
         videoId: link.id,
+        isShort: !!link.isShort,
+        isLive: !!link.isLive,
         start: link.start || 0,
         url: link.url,
         user,

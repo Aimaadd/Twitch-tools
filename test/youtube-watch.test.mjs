@@ -7,6 +7,7 @@ import {
   normalizePlaybackRate,
   parseStartTime,
   parseYouTubeUrl,
+  YouTubeEndDetector,
   YouTubeWatchStore,
 } from '../src/renderer/overlay/lib/youtube-watch.js';
 
@@ -133,4 +134,50 @@ test('YouTubeWatchStore manages personal queue, takeById, and deduplicated cappe
   store.updateHistoryMeta('ddddddddddd', { title: 'Video D', duration: 120 });
   assert.equal(store.getHistory()[0].title, 'Video D');
   assert.equal(store.getHistory()[0].duration, 120);
+});
+
+test('YouTubeEndDetector catches native Shorts looping, missed ENDED, and end-stalls without false positives', () => {
+  // 1. Native Short loop wraparound (15s Short wraps 14.6s -> 0.15s without firing ENDED)
+  const shortDet = new YouTubeEndDetector();
+  assert.equal(shortDet.check({ currentTime: 1.0, duration: 15, state: 1, now: 1000 }), false);
+  assert.equal(shortDet.check({ currentTime: 14.6, duration: 15, state: 1, now: 14600 }), false);
+  assert.equal(shortDet.check({ currentTime: 0.15, duration: 15, state: 1, now: 15100 }), true);
+  // Does not double-fire once ended
+  assert.equal(shortDet.check({ currentTime: 0.4, duration: 15, state: 0, now: 15350 }), false);
+  assert.equal(shortDet.markEnded(), false);
+
+  // 2. Very short 4s Short wrapping 3.8s -> 0.1s
+  const tinyShort = new YouTubeEndDetector();
+  assert.equal(tinyShort.check({ currentTime: 3.8, duration: 4, state: 1, now: 3800 }), false);
+  assert.equal(tinyShort.check({ currentTime: 0.1, duration: 4, state: 1, now: 4100 }), true);
+
+  // 3. Mid-video ABR jitter (7.57 -> 7.40 on 20.78s video) must NOT trigger end
+  const jitterDet = new YouTubeEndDetector();
+  assert.equal(jitterDet.check({ currentTime: 7.57, duration: 20.78, state: 1, now: 8000 }), false);
+  assert.equal(jitterDet.check({ currentTime: 7.4, duration: 20.78, state: 1, now: 8400 }), false);
+  assert.equal(jitterDet.check({ currentTime: 20.78, duration: 20.78, state: 0, now: 21000 }), true);
+
+  // 4. Intentional seek backwards or loop replay does NOT falsely trigger end
+  const seekDet = new YouTubeEndDetector();
+  assert.equal(seekDet.check({ currentTime: 59.0, duration: 60, state: 1, now: 59000 }), false);
+  seekDet.noteSeek(0, 59100);
+  assert.equal(seekDet.check({ currentTime: 0.2, duration: 60, state: 1, now: 59400 }), false);
+  assert.equal(seekDet.check({ currentTime: 59.5, duration: 60, state: 1, now: 120000 }), false);
+  assert.equal(seekDet.check({ currentTime: 0.1, duration: 60, state: 1, now: 120500 }), true);
+
+  // 5. End-stall on rounded-up duration (8.1s of 9s) triggers after 6 stalled PLAYING ticks, not while paused/buffering
+  const stallDet = new YouTubeEndDetector();
+  assert.equal(stallDet.check({ currentTime: 8.1, duration: 9, state: 1, paused: false, now: 8100 }), false);
+  // Buffering (state 3) and paused must not count as stalled
+  assert.equal(stallDet.check({ currentTime: 8.1, duration: 9, state: 3, paused: false, now: 8350 }), false);
+  assert.equal(stallDet.check({ currentTime: 8.1, duration: 9, state: 1, paused: true, now: 8600 }), false);
+  for (let i = 0; i < 5; i++) {
+    assert.equal(stallDet.check({ currentTime: 8.1, duration: 9, state: 1, paused: false, now: 9000 + i * 250 }), false);
+  }
+  assert.equal(stallDet.check({ currentTime: 8.1, duration: 9, state: 1, paused: false, now: 10500 }), true);
+
+  // 6. Live stream never triggers false completion
+  const liveDet = new YouTubeEndDetector({ isLive: true });
+  assert.equal(liveDet.check({ currentTime: 100, duration: 100, state: 1, now: 100000 }), false);
+  assert.equal(liveDet.check({ currentTime: 0, duration: 100, state: 1, now: 100500 }), false);
 });
