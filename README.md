@@ -80,3 +80,7 @@ src/
 - Branche principale stable : `main`
 - Développer les nouvelles fonctionnalités / correctifs dans des branches dédiées (`feat/<nom>`, `fix/<nom>`)
 - Suivre la convention [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `refactor:`, `chore:`, `docs:`)
+
+## Licence
+
+Ce projet est distribué sous licence MIT — voir le fichier [LICENSE](LICENSE) pour plus de détails.
