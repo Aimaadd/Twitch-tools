@@ -1,4 +1,5 @@
 import { YouTubePlayer } from '../lib/players.js';
+import { computeAnchorAlignment, computeFittedVideoBox, snapAspectRatio } from '../lib/video-layout.js';
 import {
   clampSeek,
   formatWatchTime,
@@ -75,6 +76,40 @@ export default {
     let lastError = '';
     let startTimer = null;
     let lastProgressReport = 0;
+    let currentAspectRatio = null;
+
+    function fitCard() {
+      if (!current || cfg?.autoResize === false || !currentAspectRatio) {
+        card.style.flex = '';
+        card.style.width = '';
+        card.style.height = '';
+        root.style.alignItems = '';
+        root.style.justifyContent = '';
+        return;
+      }
+      const containerW = root.clientWidth;
+      const containerH = root.clientHeight;
+      if (containerW <= 0 || containerH <= 0) return;
+      const chromeHeight = cfg?.showInfo === false ? 0 : progress.offsetHeight + info.offsetHeight;
+      const box = computeFittedVideoBox({
+        containerWidth: containerW,
+        containerHeight: containerH,
+        chromeHeight,
+        aspectRatio: currentAspectRatio,
+        borderX: 2,
+        borderY: 2,
+      });
+      if (!box) return;
+      card.style.flex = 'none';
+      card.style.width = `${box.cardWidth}px`;
+      card.style.height = `${box.cardHeight}px`;
+      const align = computeAnchorAlignment(cfg?.rect);
+      root.style.alignItems = align.alignItems;
+      root.style.justifyContent = align.justifyContent;
+    }
+
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => fitCard()) : null;
+    resizeObserver?.observe(root);
 
     function toast(text, kind = 'info') {
       if (kind !== 'error' && cfg && cfg.showToast === false) return;
@@ -142,6 +177,8 @@ export default {
       progressBar.style.width = '0%';
       timeLabel.textContent = '';
       title.textContent = '';
+      currentAspectRatio = null;
+      fitCard();
       applyVisualState();
       reportStatus(true);
     }
@@ -155,9 +192,30 @@ export default {
       lastError = '';
 
       title.textContent = item.title || item.url;
+      currentAspectRatio = item.isShort ? 9 / 16 : 16 / 9;
       updateProgressUi(currentTime, duration);
       applyVisualState();
+      requestAnimationFrame(fitCard);
       store.recordHistory(item);
+
+      ctx.api.getYouTubeMeta?.(item.videoId).then((res) => {
+        if (current !== item || !res?.ok) return;
+        if (res.title && !item.title) {
+          item.title = res.title;
+          title.textContent = res.title;
+        }
+        if (res.author && !item.author) item.author = res.author;
+        store.updateHistoryMeta(item.videoId, {
+          title: item.title,
+          author: item.author,
+          duration: item.duration,
+        });
+        const r = snapAspectRatio(res.width / res.height);
+        if (r) {
+          currentAspectRatio = r;
+          fitCard();
+        }
+      });
 
       const rate = normalizePlaybackRate(cfg?.playbackRate);
       const volume = Math.min(100, Math.max(0, Number(cfg?.volume ?? 60)));
@@ -306,6 +364,7 @@ export default {
         player?.setMuted(!!cfg?.muted);
         player?.setPlaybackRate(rate);
         applyVisualState();
+        requestAnimationFrame(fitCard);
         reportStatus(true);
       },
       setEditMode(on) {
@@ -385,6 +444,7 @@ export default {
         };
       },
       destroy() {
+        resizeObserver?.disconnect();
         teardownPlayer();
         store.clear();
         current = null;

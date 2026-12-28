@@ -14,10 +14,19 @@ export class FilePlayer {
     video.autoplay = true;
     video.playsInline = true;
     video.volume = opts.volume / 100;
+    video.addEventListener('loadedmetadata', () => {
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        opts.onAspectRatio?.(video.videoWidth, video.videoHeight);
+      }
+    });
     video.addEventListener('playing', () => {
       if (!this.started) {
         this.started = true;
-        opts.onStart?.({ duration: video.duration });
+        opts.onStart?.({
+          duration: video.duration,
+          width: video.videoWidth || 0,
+          height: video.videoHeight || 0,
+        });
       }
     });
     video.addEventListener('timeupdate', () => opts.onProgress?.(video.currentTime, video.duration));
@@ -281,6 +290,7 @@ export class TikTokEmbedPlayer {
     iframe.src = `https://www.tiktok.com/player/v1/${item.videoId}?${params}`;
     stage.append(iframe);
     this.iframe = iframe;
+    opts.onAspectRatio?.(9, 16);
 
     this.onMessage = (e) => {
       if (e.source !== iframe.contentWindow) return;

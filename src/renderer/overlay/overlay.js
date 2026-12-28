@@ -32,6 +32,7 @@ const ctx = {
 
 const editor = createEditor({
   getRect: (id) => config.modules[id].rect,
+  getMinSize: (id) => (id === 'spotify' ? { w: 110, h: 28 } : { w: 80, h: 80 }),
   onCommit: (id, rect) => api.patchConfig({ modules: { [id]: { rect } } }),
 });
 

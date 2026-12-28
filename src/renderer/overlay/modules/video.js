@@ -1,6 +1,7 @@
 import { findVideoLinks, parseVideoLink, PLATFORM_LABELS } from '../lib/links.js';
 import { FilePlayer, TikTokEmbedPlayer, YouTubePlayer } from '../lib/players.js';
 import { matchesChannelPointReward, REASON_LABELS, SubCreditStore } from '../lib/sub-credits.js';
+import { computeAnchorAlignment, computeFittedVideoBox, snapAspectRatio } from '../lib/video-layout.js';
 
 const MAX_PARALLEL_DOWNLOADS = 2;
 const START_TIMEOUT_MS = 30_000;
@@ -79,7 +80,41 @@ export default {
     let startTimer = null;
     let watchdog = null;
     let downloading = 0;
+    let currentAspectRatio = null;
     const lastRequestAt = new Map();
+
+    function fitCard() {
+      if (!current || cfg?.autoResize === false || !currentAspectRatio) {
+        card.style.flex = '';
+        card.style.width = '';
+        card.style.height = '';
+        root.style.alignItems = '';
+        root.style.justifyContent = '';
+        return;
+      }
+      const containerW = root.clientWidth;
+      const containerH = root.clientHeight;
+      if (containerW <= 0 || containerH <= 0) return;
+      const queueH = queueBox.childElementCount ? queueBox.offsetHeight + 8 : 0;
+      const chromeHeight = progress.offsetHeight + info.offsetHeight;
+      const box = computeFittedVideoBox({
+        containerWidth: containerW,
+        containerHeight: Math.max(40, containerH - queueH),
+        chromeHeight,
+        aspectRatio: currentAspectRatio,
+      });
+      if (!box) return;
+      card.style.flex = 'none';
+      card.style.width = `${box.cardWidth}px`;
+      card.style.height = `${box.cardHeight}px`;
+      const align = computeAnchorAlignment(cfg?.rect);
+      root.style.alignItems = align.alignItems;
+      root.style.justifyContent = align.justifyContent;
+    }
+
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => fitCard()) : null;
+    resizeObserver?.observe(root);
+    resizeObserver?.observe(queueBox);
 
     function toast(text, kind = 'info') {
       const t = el('div', `video-toast ${kind}`, text);
@@ -122,6 +157,7 @@ export default {
         row.append(el('span', 'queue-user', item.user.displayName));
         queueBox.append(row);
       }
+      fitCard();
     }
 
     // --- Downloads -------------------------------------------------------
@@ -149,7 +185,15 @@ export default {
       if (!queue.includes(item)) {
         if (res.ok) ctx.api.releaseMedia(res.file);
       } else if (res.ok) {
-        Object.assign(item, { state: 'ready', mode: 'file', file: res.file, title: res.title, duration: res.duration });
+        Object.assign(item, {
+          state: 'ready',
+          mode: 'file',
+          file: res.file,
+          title: res.title,
+          duration: res.duration,
+          width: res.width || 0,
+          height: res.height || 0,
+        });
       } else if (item.platform === 'tiktok' && item.videoId && res.error !== 'too_long') {
         Object.assign(item, { state: 'ready', mode: 'tiktok-embed' });
       } else {
@@ -186,14 +230,34 @@ export default {
       platformBadge.className = `platform-badge ${item.platform}`;
       title.textContent = item.title || '';
       requester.textContent = `demandé par ${item.user.displayName}`;
+      currentAspectRatio =
+        item.width > 0 && item.height > 0
+          ? snapAspectRatio(item.width / item.height)
+          : item.platform === 'tiktok' || item.isShort
+            ? 9 / 16
+            : 16 / 9;
 
       const opts = {
         volume: Number(cfg.volume) || 0,
+        onAspectRatio: (w, h) => {
+          const r = snapAspectRatio(w / h);
+          if (current === item && r) {
+            currentAspectRatio = r;
+            fitCard();
+          }
+        },
         onStart: (meta) => {
           clearTimeout(startTimer);
           if (meta?.title && !item.title) {
             item.title = meta.title;
             title.textContent = meta.title;
+          }
+          if (meta?.width > 0 && meta?.height > 0) {
+            const r = snapAspectRatio(meta.width / meta.height);
+            if (current === item && r) {
+              currentAspectRatio = r;
+              fitCard();
+            }
           }
           const max = Number(cfg.maxDuration) || 0;
           if (max > 0 && meta?.duration > max + 1) {
@@ -213,12 +277,29 @@ export default {
         },
       };
 
-      if (item.mode === 'youtube') player = new YouTubePlayer(stage, item, opts);
-      else if (item.mode === 'tiktok-embed') player = new TikTokEmbedPlayer(stage, item, opts);
-      else player = new FilePlayer(stage, item, opts);
+      if (item.mode === 'youtube') {
+        player = new YouTubePlayer(stage, item, opts);
+        ctx.api.getYouTubeMeta?.(item.videoId).then((res) => {
+          if (current !== item || !res?.ok) return;
+          if (res.title && !item.title) {
+            item.title = res.title;
+            title.textContent = res.title;
+          }
+          const r = snapAspectRatio(res.width / res.height);
+          if (r) {
+            currentAspectRatio = r;
+            fitCard();
+          }
+        });
+      } else if (item.mode === 'tiktok-embed') {
+        player = new TikTokEmbedPlayer(stage, item, opts);
+      } else {
+        player = new FilePlayer(stage, item, opts);
+      }
 
       startTimer = setTimeout(() => fail(item, 'timeout'), START_TIMEOUT_MS);
       statusChanged();
+      requestAnimationFrame(fitCard);
     }
 
     function fail(item, code) {
@@ -236,7 +317,9 @@ export default {
       if (item.file) ctx.api.releaseMedia(item.file);
       current = null;
       paused = false;
+      currentAspectRatio = null;
       stage.replaceChildren();
+      fitCard();
       statusChanged();
       setTimeout(advance, 400);
     }
@@ -408,6 +491,7 @@ export default {
         cfg = next;
         player?.setVolume(Number(cfg.volume) || 0);
         renderQueue();
+        requestAnimationFrame(fitCard);
       },
       setEditMode(on) {
         editing = on;
@@ -445,6 +529,7 @@ export default {
         ctx.chat.removeEventListener('clearchat', onClearChat);
         clearTimeout(startTimer);
         clearTimeout(watchdog);
+        resizeObserver?.disconnect();
         player?.destroy();
         if (current?.file) ctx.api.releaseMedia(current.file);
         for (const item of queue) if (item.file) ctx.api.releaseMedia(item.file);

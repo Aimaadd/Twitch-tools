@@ -619,9 +619,11 @@ for (const grid of $$('[data-rect]')) {
       const rect = { ...config.modules[id].rect };
       const key = input.dataset.key;
       const total = key === 'x' || key === 'w' ? d.width : d.height;
+      const minW = id === 'spotify' ? 110 : 80;
+      const minH = id === 'spotify' ? 28 : 80;
       rect[key] = Math.max(0, Number(input.value) || 0) / total;
-      rect.w = Math.min(1, Math.max(rect.w, 80 / d.width));
-      rect.h = Math.min(1, Math.max(rect.h, 80 / d.height));
+      rect.w = Math.min(1, Math.max(rect.w, minW / d.width));
+      rect.h = Math.min(1, Math.max(rect.h, minH / d.height));
       rect.x = Math.min(rect.x, 1 - rect.w);
       rect.y = Math.min(rect.y, 1 - rect.h);
       save(`modules.${id}.rect`, rect);

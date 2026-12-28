@@ -97,7 +97,7 @@
           </div>
 
           <div class="card">
-            <h2>Mises à jour <span class="pill" id="app-version-pill">v1.2.2</span></h2>
+            <h2>Mises à jour <span class="pill" id="app-version-pill">v1.2.3</span></h2>
             <div class="ytdlp-status" id="updater-status">Vérification…</div>
             <div class="row">
               <button type="button" id="btn-update-check">Vérifier les mises à jour</button>
@@ -310,6 +310,11 @@
               <span class="switch"></span>
               <span>Afficher la file d'attente sous la vidéo</span>
             </label>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.video.autoResize" />
+              <span class="switch"></span>
+              <span>Adapter automatiquement la taille au format de la vidéo (sans bandes noires)</span>
+            </label>
             <div class="two-cols">
               <label class="field">
                 <span>Commande modo : passer</span>
@@ -427,6 +432,11 @@
               <input type="checkbox" data-path="modules.youtube.showInfo" />
               <span class="switch"></span>
               <span>Afficher la barre de titre et de progression sous la vidéo</span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.youtube.autoResize" />
+              <span class="switch"></span>
+              <span>Adapter automatiquement la taille au format de la vidéo (sans bandes noires)</span>
             </label>
             <label class="toggle">
               <input type="checkbox" data-path="modules.youtube.showToast" />
@@ -621,8 +631,8 @@
             <div class="rect-grid" data-rect="spotify">
               <label class="field"><span>X</span><input type="number" data-key="x" min="0" /></label>
               <label class="field"><span>Y</span><input type="number" data-key="y" min="0" /></label>
-              <label class="field"><span>Largeur</span><input type="number" data-key="w" min="80" /></label>
-              <label class="field"><span>Hauteur</span><input type="number" data-key="h" min="60" /></label>
+              <label class="field"><span>Largeur</span><input type="number" data-key="w" min="110" /></label>
+              <label class="field"><span>Hauteur</span><input type="number" data-key="h" min="28" /></label>
             </div>
           </div>
 
@@ -743,6 +753,11 @@
               <input type="checkbox" data-path="modules.spotify.hideWhenPaused" />
               <span class="switch"></span>
               <span>Masquer le mini-player quand Spotify est en pause ou fermé</span>
+            </label>
+            <label class="field">
+              <span>Opacité du fond <output data-for="modules.spotify.backgroundOpacity"></output></span>
+              <input type="range" min="0" max="1" step="0.05" data-path="modules.spotify.backgroundOpacity" data-format="ratio" />
+              <small>0 % = pochette et texte flottants sans cadre.</small>
             </label>
             <label class="toggle">
               <input type="checkbox" data-path="modules.spotify.showToast" />

@@ -9,12 +9,20 @@ function clamp(v, min, max) {
   return Math.min(max, Math.max(min, v));
 }
 
-export function createEditor({ getRect, onCommit }) {
+export function createEditor({ getRect, getMinSize, onCommit }) {
   let active = false;
   let selected = null;
   let drag = null;
 
   const px = (v) => Math.round(v * window.devicePixelRatio);
+
+  function minSize(el) {
+    const custom = getMinSize?.(el.dataset.id);
+    return {
+      w: Number.isFinite(custom?.w) && custom.w > 0 ? custom.w : MIN_SIZE,
+      h: Number.isFinite(custom?.h) && custom.h > 0 ? custom.h : MIN_SIZE,
+    };
+  }
 
   function snap(value, size, total, useGrid) {
     const candidates = [0, total / 2 - size / 2, total - size];
@@ -28,6 +36,7 @@ export function createEditor({ getRect, onCommit }) {
     el.style.width = `${r.w}px`;
     el.style.height = `${r.h}px`;
     el.classList.toggle('label-inside', r.y < 32);
+    el.classList.toggle('compact-module', r.h < 48);
     const label = el.querySelector('.module-size');
     if (label) label.textContent = `${px(r.w)} × ${px(r.h)} px  ·  x ${px(r.x)}, y ${px(r.y)}`;
   }
@@ -83,14 +92,15 @@ export function createEditor({ getRect, onCommit }) {
     } else {
       const right = s.x + s.w;
       const bottom = s.y + s.h;
-      if (drag.dir.includes('e')) w = snap(clamp(right + dx, s.x + MIN_SIZE, W), 0, W, useGrid) - s.x;
-      if (drag.dir.includes('s')) h = snap(clamp(bottom + dy, s.y + MIN_SIZE, H), 0, H, useGrid) - s.y;
+      const min = minSize(drag.el);
+      if (drag.dir.includes('e')) w = snap(clamp(right + dx, s.x + min.w, W), 0, W, useGrid) - s.x;
+      if (drag.dir.includes('s')) h = snap(clamp(bottom + dy, s.y + min.h, H), 0, H, useGrid) - s.y;
       if (drag.dir.includes('w')) {
-        x = snap(clamp(s.x + dx, 0, right - MIN_SIZE), 0, W, useGrid);
+        x = snap(clamp(s.x + dx, 0, right - min.w), 0, W, useGrid);
         w = right - x;
       }
       if (drag.dir.includes('n')) {
-        y = snap(clamp(s.y + dy, 0, bottom - MIN_SIZE), 0, H, useGrid);
+        y = snap(clamp(s.y + dy, 0, bottom - min.h), 0, H, useGrid);
         h = bottom - y;
       }
     }

@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('api', {
 
   resolveMedia: (url) => ipcRenderer.invoke('media:resolve', url),
   releaseMedia: (file) => ipcRenderer.send('media:release', file),
+  getYouTubeMeta: (videoId) => ipcRenderer.invoke('media:youtube-meta', videoId),
   generateImage: (prompt) => ipcRenderer.invoke('image:generate', prompt),
   releaseImage: (file) => ipcRenderer.send('image:release', file),
 

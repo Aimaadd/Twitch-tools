@@ -258,6 +258,57 @@ function applyConfigChange(before, after) {
   }
 }
 
+const ytMetaCache = new Map();
+const YT_META_CACHE_MAX = 200;
+
+async function fetchOembedJson(targetUrl) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(targetUrl)}&format=json`, {
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const width = Number(data?.width);
+    const height = Number(data?.height);
+    if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) {
+      return null;
+    }
+    return {
+      ok: true,
+      width,
+      height,
+      title: String(data.title || ''),
+      author: String(data.author_name || ''),
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchYouTubeMeta(videoId) {
+  const id = String(videoId || '').trim();
+  if (!/^[\w-]{11}$/.test(id)) return { ok: false };
+  if (ytMetaCache.has(id)) return ytMetaCache.get(id);
+
+  // Query /shorts/ first because it returns accurate vertical dimensions for Shorts
+  // and landscape dimensions for regular videos (unlike /watch?v= which always reports landscape).
+  let meta = await fetchOembedJson(`https://www.youtube.com/shorts/${id}`);
+  if (!meta) meta = await fetchOembedJson(`https://www.youtube.com/watch?v=${id}`);
+  const result = meta || { ok: false };
+
+  if (result.ok) {
+    if (ytMetaCache.size >= YT_META_CACHE_MAX) {
+      ytMetaCache.delete(ytMetaCache.keys().next().value);
+    }
+    ytMetaCache.set(id, result);
+  }
+  return result;
+}
+
 function registerIpc() {
   ipcMain.handle('config:get', () => config.get());
   ipcMain.handle('config:patch', (_e, patch) => {
@@ -294,6 +345,7 @@ function registerIpc() {
     });
   });
   ipcMain.on('media:release', (_e, file) => media.release(file));
+  ipcMain.handle('media:youtube-meta', (_e, videoId) => fetchYouTubeMeta(videoId));
   ipcMain.handle('image:generate', (_e, prompt) => {
     return imageGen.generate(prompt, config.get().modules.subImage);
   });

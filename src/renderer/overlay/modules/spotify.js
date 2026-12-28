@@ -295,6 +295,9 @@ export default {
     return {
       update(next) {
         cfg = next;
+        const bgOpacity = Math.min(1, Math.max(0, Number(cfg?.backgroundOpacity ?? 0.5)));
+        root.style.setProperty('--spotify-bg-opacity', String(bgOpacity));
+        root.classList.toggle('no-bg', bgOpacity <= 0.01);
         renderPlayback();
       },
       setEditMode(on) {
