@@ -541,6 +541,17 @@ function renderSpotifyState(state) {
 }
 
 function renderSpotifyRecent(status) {
+  const votePill = $('#spotify-vote-status');
+  const votes = status?.spotify?.skipVotes;
+  if (votePill) {
+    if (votes && votes.count > 0) {
+      votePill.textContent = `Votes skip : ${votes.count} / ${votes.required}`;
+      votePill.hidden = false;
+    } else {
+      votePill.hidden = true;
+    }
+  }
+
   const list = $('#spotify-recent-list');
   const items = status?.spotify?.recent || [];
   $('#spotify-recent-count').textContent = items.length ? `(${items.length})` : '';
@@ -804,10 +815,43 @@ function renderUpdaterState(state) {
   const checkBtn = $('#btn-update-check');
   const downloadBtn = $('#btn-update-download');
   const installBtn = $('#btn-update-install');
+  const topBtn = $('#btn-topbar-update');
 
   checkBtn.disabled = state.status === 'checking' || state.status === 'downloading' || state.status === 'dev';
   downloadBtn.hidden = state.status !== 'available';
   installBtn.hidden = state.status !== 'downloaded';
+
+  if (topBtn) {
+    const ver = state.availableVersion;
+    topBtn.hidden = state.status === 'dev';
+    topBtn.title = state.message || 'Vérifier les mises à jour';
+    if (state.status === 'available') {
+      topBtn.disabled = false;
+      topBtn.className = 'update-btn available';
+      topBtn.textContent = ver ? `⬇ Mettre à jour (v${ver})` : '⬇ Mettre à jour';
+      topBtn.onclick = () => api.downloadUpdate();
+    } else if (state.status === 'downloading') {
+      topBtn.disabled = true;
+      topBtn.className = 'update-btn busy';
+      topBtn.textContent = `Téléchargement… ${state.progress || 0}%`;
+      topBtn.onclick = null;
+    } else if (state.status === 'downloaded') {
+      topBtn.disabled = false;
+      topBtn.className = 'update-btn downloaded';
+      topBtn.textContent = ver ? `↻ Installer v${ver}` : '↻ Installer';
+      topBtn.onclick = () => api.installUpdate();
+    } else if (state.status === 'checking') {
+      topBtn.disabled = true;
+      topBtn.className = 'update-btn busy';
+      topBtn.textContent = 'Vérification…';
+      topBtn.onclick = null;
+    } else {
+      topBtn.disabled = false;
+      topBtn.className = 'update-btn';
+      topBtn.textContent = '↻ MAJ';
+      topBtn.onclick = () => api.checkForUpdates();
+    }
+  }
 }
 
 $('#btn-update-check').onclick = () => api.checkForUpdates();

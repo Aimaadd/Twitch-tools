@@ -2,8 +2,19 @@ name: Release Windows Installer
 
 on:
   push:
+    branches:
+      - main
+    paths-ignore:
+      - 'README.md'
+      - 'LICENSE'
+      - '*.md'
     tags:
       - 'v*.*.*'
+  workflow_dispatch:
+
+concurrency:
+  group: release-windows
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -14,6 +25,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -26,6 +39,9 @@ jobs:
 
       - name: Run unit tests
         run: npm test
+
+      - name: Resolve release version
+        run: node scripts/resolve-ci-version.js
 
       - name: Build and publish Windows installer & portable exe
         env:

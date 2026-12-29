@@ -37,6 +37,74 @@ export function extractSpotifyQuery(text, { command = '!sr', allowDirectLinks = 
   return null;
 }
 
+export function matchesVoteSkipCommand(text, command = '!voteskip') {
+  const trimmed = String(text || '').trim().toLowerCase();
+  const cmd = command == null ? '!voteskip' : String(command).trim().toLowerCase();
+  if (!trimmed || !cmd) return false;
+  return trimmed === cmd;
+}
+
+export class SpotifySkipVoteTracker {
+  constructor() {
+    this.trackId = '';
+    this.voters = new Set();
+    this.skippingTrackId = '';
+  }
+
+  syncTrack(currentTrackId) {
+    const nextId = String(currentTrackId || '');
+    if (nextId === this.trackId) return false;
+    this.trackId = nextId;
+    this.voters.clear();
+    if (nextId !== this.skippingTrackId) this.skippingTrackId = '';
+    return true;
+  }
+
+  vote(trackId, login, votesRequired = 3) {
+    const required = Math.max(1, Math.floor(Number(votesRequired) || 1));
+    const tid = String(trackId || '');
+    if (!tid) return { status: 'no_track', count: 0, required };
+    if (tid !== this.trackId) this.syncTrack(tid);
+    if (this.skippingTrackId === tid) {
+      return { status: 'already_skipping', count: this.voters.size, required };
+    }
+    const norm = String(login || '').trim().toLowerCase();
+    if (!norm) return { status: 'invalid', count: this.voters.size, required };
+    if (this.voters.has(norm)) {
+      return { status: 'duplicate', count: this.voters.size, required };
+    }
+    this.voters.add(norm);
+    if (this.voters.size >= required) {
+      this.skippingTrackId = tid;
+      return { status: 'threshold_reached', count: this.voters.size, required };
+    }
+    return { status: 'voted', count: this.voters.size, required };
+  }
+
+  cancelSkipping(trackId) {
+    if (!trackId || this.skippingTrackId === String(trackId)) {
+      this.skippingTrackId = '';
+    }
+  }
+
+  revokeVoter(login) {
+    const norm = String(login || '').trim().toLowerCase();
+    if (!norm) return false;
+    return this.voters.delete(norm);
+  }
+
+  getState(votesRequired = 3) {
+    const required = Math.max(1, Math.floor(Number(votesRequired) || 1));
+    return { trackId: this.trackId, count: this.voters.size, required };
+  }
+
+  clear() {
+    this.trackId = '';
+    this.voters.clear();
+    this.skippingTrackId = '';
+  }
+}
+
 export class SpotifyRequestTracker {
   constructor() {
     this.lastRequestAt = new Map();

@@ -8,7 +8,9 @@ import { createRequire } from 'node:module';
 import {
   canRequestSpotify,
   extractSpotifyQuery,
+  matchesVoteSkipCommand,
   SpotifyRequestTracker,
+  SpotifySkipVoteTracker,
 } from '../src/renderer/overlay/lib/spotify-requests.js';
 
 const require = createRequire(import.meta.url);
@@ -294,4 +296,51 @@ test('SpotifyService auto-pauses when a video starts and resumes when it ends', 
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('matchesVoteSkipCommand matches exact case-insensitive command and rejects extras/empty', () => {
+  assert.equal(matchesVoteSkipCommand('!voteskip', '!voteskip'), true);
+  assert.equal(matchesVoteSkipCommand('  !VoteSkip  ', '!voteskip'), true);
+  assert.equal(matchesVoteSkipCommand('!pass', '!pass'), true);
+  assert.equal(matchesVoteSkipCommand('!voteskip now', '!voteskip'), false);
+  assert.equal(matchesVoteSkipCommand('hello !voteskip', '!voteskip'), false);
+  assert.equal(matchesVoteSkipCommand('', '!voteskip'), false);
+  assert.equal(matchesVoteSkipCommand('!voteskip', ''), false);
+});
+
+test('SpotifySkipVoteTracker counts unique voters, triggers at threshold, guards retries, and resets per track', () => {
+  const tracker = new SpotifySkipVoteTracker();
+
+  assert.equal(tracker.vote('', 'alice', 2).status, 'no_track');
+  assert.equal(tracker.vote('track-1', '   ', 2).status, 'invalid');
+
+  // Unique votes & duplicate rejection (case-insensitive)
+  assert.deepEqual(tracker.vote('track-1', 'Alice', 3), { status: 'voted', count: 1, required: 3 });
+  assert.deepEqual(tracker.vote('track-1', 'alice', 3), { status: 'duplicate', count: 1, required: 3 });
+  assert.deepEqual(tracker.vote('track-1', 'bob', 3), { status: 'voted', count: 2, required: 3 });
+
+  // Revoke voter (timeout/ban) reduces count
+  assert.equal(tracker.revokeVoter('BOB'), true);
+  assert.equal(tracker.revokeVoter('nobody'), false);
+  assert.deepEqual(tracker.getState(3), { trackId: 'track-1', count: 1, required: 3 });
+
+  // Reach threshold -> triggers skip and guards against concurrent skips
+  assert.deepEqual(tracker.vote('track-1', 'charlie', 3), { status: 'voted', count: 2, required: 3 });
+  assert.deepEqual(tracker.vote('track-1', 'dave', 3), { status: 'threshold_reached', count: 3, required: 3 });
+  assert.deepEqual(tracker.vote('track-1', 'eve', 3), { status: 'already_skipping', count: 3, required: 3 });
+
+  // cancelSkipping allows retry if API call failed
+  tracker.cancelSkipping('track-1');
+  assert.deepEqual(tracker.vote('track-1', 'eve', 3), { status: 'threshold_reached', count: 4, required: 3 });
+
+  // Switching track resets votes and skipping guard
+  assert.equal(tracker.syncTrack('track-1'), false);
+  assert.equal(tracker.syncTrack('track-2'), true);
+  assert.deepEqual(tracker.getState(1), { trackId: 'track-2', count: 0, required: 1 });
+
+  // votesRequired = 1 skips immediately on first vote
+  assert.deepEqual(tracker.vote('track-2', 'alice', 1), { status: 'threshold_reached', count: 1, required: 1 });
+
+  tracker.clear();
+  assert.deepEqual(tracker.getState(3), { trackId: '', count: 0, required: 3 });
 });

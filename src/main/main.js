@@ -38,6 +38,7 @@ let overlay;
 let settingsWin;
 let tray;
 let topmostTimer;
+let updatePollTimer;
 let quitting = false;
 let editMode = false;
 let overlayVisible = true;
@@ -420,8 +421,35 @@ function makeIcon(size) {
 function refreshTrayMenu() {
   if (!tray) return;
   const { hotkeys } = config.get();
+  const updateItems = [];
+  const uState = updater?.getState();
+  if (uState?.status === 'available') {
+    updateItems.push(
+      {
+        label: `⬇ Télécharger la mise à jour (v${uState.availableVersion})`,
+        click: () => {
+          showSettings();
+          updater.downloadUpdate();
+        },
+      },
+      { type: 'separator' },
+    );
+  } else if (uState?.status === 'downloaded') {
+    updateItems.push(
+      {
+        label: `↻ Redémarrer et installer (v${uState.availableVersion})`,
+        click: () => {
+          quitting = true;
+          cleanupResources();
+          updater.quitAndInstall();
+        },
+      },
+      { type: 'separator' },
+    );
+  }
   tray.setContextMenu(
     Menu.buildFromTemplate([
+      ...updateItems,
       { label: 'Réglages', click: showSettings },
       { type: 'separator' },
       {
@@ -455,6 +483,8 @@ function createTray() {
 function cleanupResources() {
   clearInterval(topmostTimer);
   topmostTimer = null;
+  clearInterval(updatePollTimer);
+  updatePollTimer = null;
   globalShortcut.unregisterAll();
   config?.saveNow();
   spotify?.destroy();
@@ -511,9 +541,14 @@ app.whenReady().then(async () => {
   spotify.on('state', (s) => broadcast('spotify:state', s));
   spotify.setPollingEnabled(!!config.get().modules.spotify?.enabled);
 
-  updater.on('state', (s) => sendSettings('updater:state', s));
+  updater.on('state', (s) => {
+    sendSettings('updater:state', s);
+    refreshTrayMenu();
+  });
   if (app.isPackaged) {
     setTimeout(() => updater.checkForUpdates(), 5000).unref();
+    updatePollTimer = setInterval(() => updater.checkForUpdates(), 15 * 60_000);
+    updatePollTimer.unref();
   }
 
   for (const evt of ['display-added', 'display-removed', 'display-metrics-changed']) {

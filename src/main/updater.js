@@ -100,9 +100,14 @@ class UpdaterService extends EventEmitter {
 
     this.autoUpdater.on('error', (err) => {
       const raw = String(err?.message || err || 'Erreur inconnue');
-      const hint = /404|401|403/.test(raw)
-        ? 'Impossible de lire les Releases GitHub (vérifie que le dépôt est public ou renseigne un token GitHub).'
-        : `Erreur de mise à jour : ${raw.slice(0, 180)}`;
+      let hint;
+      if (/ENOENT.*app-update\.yml/i.test(raw)) {
+        hint = "Utilise l'installeur Setup (.exe) pour activer les mises à jour automatiques (non supporté en mode portable).";
+      } else if (/404|401|403/.test(raw)) {
+        hint = 'Impossible de lire les Releases GitHub (vérifie que le dépôt est public ou renseigne un token GitHub).';
+      } else {
+        hint = `Erreur de mise à jour : ${raw.slice(0, 180)}`;
+      }
       this.setState({ status: 'error', message: hint });
     });
   }
@@ -110,6 +115,9 @@ class UpdaterService extends EventEmitter {
   async checkForUpdates() {
     if (!this.isPackaged || !this.autoUpdater) {
       return { ok: false, state: this.state };
+    }
+    if (this.state.status === 'checking' || this.state.status === 'downloading' || this.state.status === 'downloaded') {
+      return { ok: true, state: this.state };
     }
     try {
       this.setToken(this.token);

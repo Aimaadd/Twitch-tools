@@ -966,6 +966,23 @@ body.editing .module.dragging .module-frame {
   display: none;
 }
 
+.spotify-votes {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 179, 0, 0.2);
+  border: 1px solid rgba(255, 209, 102, 0.35);
+  color: #ffd166;
+  font-size: clamp(9px, 13cqb, 11px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.spotify-votes[hidden] {
+  display: none;
+}
+
 .spotify-artist {
   font-size: clamp(10px, min(17cqb, 5cqi), 15px);
   line-height: 1.2;
@@ -1126,6 +1143,12 @@ body.editing .module.dragging .module-frame {
 @container spotify (max-width: 210px) {
   .spotify-time,
   .spotify-requester {
+    display: none;
+  }
+}
+
+@container spotify (max-width: 165px) {
+  .spotify-votes {
     display: none;
   }
 }

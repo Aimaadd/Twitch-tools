@@ -10,6 +10,7 @@ import { findVideoLinks } from '../src/renderer/overlay/lib/links.js';
 
 const require = createRequire(import.meta.url);
 const { UpdaterService } = require('../src/main/updater.js');
+const { computeNextReleaseVersion } = require('../scripts/resolve-ci-version.js');
 
 test('TwitchChat parses custom-reward-id on Channel Points PRIVMSG redemptions', () => {
   const chat = new TwitchChat();
@@ -119,4 +120,29 @@ test('UpdaterService tracks update lifecycle, GitHub token header, and dev mode 
   mock.emit('error', new Error('HttpError: 404 Not Found'));
   assert.equal(updater.getState().status, 'error');
   assert.match(updater.getState().message, /token GitHub/i);
+
+  // Portable build missing app-update.yml gives a clear hint
+  mock.emit('error', new Error('ENOENT: no such file or directory, open app-update.yml'));
+  assert.equal(updater.getState().status, 'error');
+  assert.match(updater.getState().message, /Setup/i);
+
+  // checkForUpdates skips without overriding when already downloading or downloaded
+  let checkCalls = 0;
+  mock.checkForUpdates = async () => {
+    checkCalls += 1;
+  };
+  updater.setState({ status: 'downloading', progress: 30 });
+  assert.equal((await updater.checkForUpdates()).ok, true);
+  assert.equal(checkCalls, 0);
+  updater.setState({ status: 'downloaded', progress: 100 });
+  assert.equal((await updater.checkForUpdates()).ok, true);
+  assert.equal(checkCalls, 0);
+});
+
+test('computeNextReleaseVersion auto-increments patch past highest semver tag on push', () => {
+  assert.equal(computeNextReleaseVersion('1.2.4', []), '1.2.4');
+  assert.equal(computeNextReleaseVersion('1.3.0', ['v1.2.0', 'v1.2.3']), '1.3.0');
+  assert.equal(computeNextReleaseVersion('1.2.3', ['v1.2.0', 'v1.2.3']), '1.2.4');
+  assert.equal(computeNextReleaseVersion('1.2.0', ['v1.2.3', 'v1.2.9', 'v1.2.10', 'not-a-tag']), '1.2.11');
+  assert.equal(computeNextReleaseVersion('1.2.4', ['v1.2.4']), '1.2.5');
 });

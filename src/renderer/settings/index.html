@@ -15,6 +15,7 @@
         </div>
       </div>
       <div class="top-actions">
+        <button type="button" id="btn-topbar-update" class="update-btn" title="Vérifier les mises à jour">↻ MAJ</button>
         <button id="btn-edit" class="primary">Placer les modules</button>
         <button id="btn-visible">Masquer l'overlay</button>
       </div>
@@ -97,7 +98,7 @@
           </div>
 
           <div class="card">
-            <h2>Mises à jour <span class="pill" id="app-version-pill">v1.2.3</span></h2>
+            <h2>Mises à jour <span class="pill" id="app-version-pill">v1.2.4</span></h2>
             <div class="ytdlp-status" id="updater-status">Vérification…</div>
             <div class="row">
               <button type="button" id="btn-update-check">Vérifier les mises à jour</button>
@@ -691,6 +692,38 @@
           </div>
 
           <div class="card">
+            <h2>Vote skip (Chat Twitch)</h2>
+            <label class="toggle">
+              <input type="checkbox" data-path="modules.spotify.voteSkip.enabled" />
+              <span class="switch"></span>
+              <span>
+                Autoriser les chatters à voter pour passer la musique
+                <small>Chaque viewer ne peut voter qu'une seule fois par morceau. Les votes se remettent à zéro automatiquement au morceau suivant.</small>
+              </span>
+            </label>
+            <div class="two-cols">
+              <label class="field">
+                <span>Commande de vote</span>
+                <input type="text" data-path="modules.spotify.voteSkip.command" spellcheck="false" />
+                <small>Ex : <code>!voteskip</code></small>
+              </label>
+              <label class="field">
+                <span>Nombre de votants requis</span>
+                <input type="number" min="1" max="100" data-path="modules.spotify.voteSkip.votesRequired" />
+                <small>La musique est passée dès que ce seuil est atteint.</small>
+              </label>
+            </div>
+            <label class="field">
+              <span>Qui peut voter</span>
+              <select data-path="modules.spotify.voteSkip.permission">
+                <option value="everyone">Tout le monde</option>
+                <option value="subscriber">Abonnés, VIP et modos</option>
+                <option value="vip">VIP et modos</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="card">
             <h2>Points de chaîne &amp; Gift Subs (Spotify)</h2>
             <label class="toggle">
               <input type="checkbox" data-path="modules.spotify.channelPoints.enabled" />
@@ -811,6 +844,7 @@
           <div id="spotify-now-playing" class="now-playing empty">Non connecté</div>
           <div class="row">
             <button id="btn-spotify-skip">Passer</button>
+            <span id="spotify-vote-status" class="pill" hidden></span>
           </div>
           <h3>Ajouts récents <span id="spotify-recent-count"></span></h3>
           <ul id="spotify-recent-list" class="queue-list compact"></ul>

@@ -130,7 +130,50 @@ button.icon:hover {
 
 .top-actions {
   display: flex;
+  align-items: center;
   gap: 8px;
+}
+
+.update-btn {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.update-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.update-btn.available {
+  background: #00a846;
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+
+.update-btn.available:hover:not(:disabled) {
+  background: #00c853;
+  color: #fff;
+}
+
+.update-btn.downloaded {
+  background: #00c853;
+  border-color: transparent;
+  color: #0b0b0d;
+  font-weight: 700;
+}
+
+.update-btn.downloaded:hover:not(:disabled) {
+  background: #23d86b;
+  color: #0b0b0d;
+}
+
+.update-btn.busy {
+  border-color: var(--warn);
+  color: var(--warn);
 }
 
 /* ---------- Layout ---------- */

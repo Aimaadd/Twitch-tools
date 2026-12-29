@@ -133,6 +133,12 @@ const DEFAULTS = {
       backgroundOpacity: 0.5,
       showToast: true,
       skipCommand: '!srskip',
+      voteSkip: {
+        enabled: true,
+        command: '!voteskip',
+        votesRequired: 3,
+        permission: 'everyone',
+      },
     },
     youtube: {
       enabled: true,

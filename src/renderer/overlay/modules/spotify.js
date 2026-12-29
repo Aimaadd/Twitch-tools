@@ -1,8 +1,10 @@
 import {
   canRequestSpotify,
   extractSpotifyQuery,
+  matchesVoteSkipCommand,
   roleLevel,
   SpotifyRequestTracker,
+  SpotifySkipVoteTracker,
 } from '../lib/spotify-requests.js';
 import { matchesChannelPointReward, REASON_LABELS, SubCreditStore } from '../lib/sub-credits.js';
 
@@ -64,7 +66,9 @@ export default {
     const title = el('div', 'spotify-title');
     const requester = el('span', 'spotify-requester');
     requester.hidden = true;
-    topRow.append(title, requester);
+    const votesBadge = el('span', 'spotify-votes');
+    votesBadge.hidden = true;
+    topRow.append(title, requester, votesBadge);
 
     const artist = el('div', 'spotify-artist');
 
@@ -86,6 +90,18 @@ export default {
     let lastCover = '';
     let tickTimer = null;
     const tracker = new SpotifyRequestTracker();
+    const skipVotes = new SpotifySkipVoteTracker();
+
+    function renderSkipVotes() {
+      const st = skipVotes.getState(cfg?.voteSkip?.votesRequired);
+      const currentId = spotifyState?.playback?.track?.id || '';
+      if (cfg?.voteSkip?.enabled && st.count > 0 && currentId && currentId === st.trackId) {
+        votesBadge.textContent = `⏭ ${st.count}/${st.required}`;
+        votesBadge.hidden = false;
+      } else {
+        votesBadge.hidden = true;
+      }
+    }
 
     function toast(text, kind = 'ok') {
       if (kind === 'ok' && cfg && cfg.showToast === false) return;
@@ -116,10 +132,14 @@ export default {
       const pb = spotifyState?.playback;
       const track = pb?.track || null;
       const visible = !!track && (pb.playing || !cfg?.hideWhenPaused);
+      const trackChanged = skipVotes.syncTrack(track?.id || '');
 
       root.classList.toggle('has-track', visible);
       root.classList.toggle('playing', visible && !!pb?.playing);
       root.classList.toggle('paused', visible && !pb?.playing);
+
+      renderSkipVotes();
+      if (trackChanged) ctx.statusChanged();
 
       if (!track) {
         clearInterval(tickTimer);
@@ -225,9 +245,52 @@ export default {
 
       if (isMod && cfg.skipCommand && lower === cfg.skipCommand.toLowerCase()) {
         const res = await ctx.api.spotifySkip();
-        if (res?.ok) toast('⏭ Musique Spotify passée', 'ok');
-        else toast(`Skip Spotify : ${ERROR_LABELS[res?.error] || 'erreur'}`, 'error');
+        if (res?.ok) {
+          skipVotes.clear();
+          renderSkipVotes();
+          ctx.statusChanged();
+          toast('⏭ Musique Spotify passée', 'ok');
+        } else {
+          toast(`Skip Spotify : ${ERROR_LABELS[res?.error] || 'erreur'}`, 'error');
+        }
         return;
+      }
+
+      if (cfg.voteSkip?.enabled && matchesVoteSkipCommand(text, cfg.voteSkip.command)) {
+        const perm = cfg.voteSkip.permission || 'everyone';
+        if (!canRequestSpotify(msg.roles, perm)) {
+          toast(`${user.displayName} : vote skip réservé (${perm})`, 'warn');
+          return;
+        }
+        if (!spotifyState?.connected) {
+          toast(ERROR_LABELS.not_connected, 'warn');
+          return;
+        }
+        const track = spotifyState?.playback?.track;
+        if (!track?.id) {
+          toast('Spotify : aucun morceau en cours à passer', 'warn');
+          return;
+        }
+        const res = skipVotes.vote(track.id, user.login, cfg.voteSkip.votesRequired);
+        if (res.status === 'duplicate' || res.status === 'already_skipping' || res.status === 'invalid') {
+          return;
+        }
+        renderSkipVotes();
+        ctx.statusChanged();
+        if (res.status === 'voted') {
+          toast(`⏭ Vote skip : ${res.count}/${res.required} (${user.displayName})`, 'ok');
+          return;
+        }
+        if (res.status === 'threshold_reached') {
+          const skipped = await ctx.api.spotifySkip();
+          if (skipped?.ok) {
+            toast(`⏭ Musique passée par le chat (${res.count}/${res.required})`, 'ok');
+          } else {
+            skipVotes.cancelSkipping(track.id);
+            toast(`Skip Spotify : ${ERROR_LABELS[skipped?.error] || 'erreur'}`, 'error');
+          }
+          return;
+        }
       }
 
       // 1. Channel Points redemption (always accepted even if free chat is disabled)
@@ -276,7 +339,13 @@ export default {
     const onMessage = (e) => handleChatMessage(e.detail);
     const onNotice = (e) => handleNotice(e.detail);
     const onClearChat = (e) => {
-      if (e.detail.login) subCredits.revokeUser(e.detail.login);
+      if (e.detail.login) {
+        subCredits.revokeUser(e.detail.login);
+        if (skipVotes.revokeVoter(e.detail.login)) {
+          renderSkipVotes();
+          ctx.statusChanged();
+        }
+      }
     };
     ctx.chat.addEventListener('message', onMessage);
     ctx.chat.addEventListener('notice', onNotice);
@@ -299,6 +368,7 @@ export default {
         root.style.setProperty('--spotify-bg-opacity', String(bgOpacity));
         root.classList.toggle('no-bg', bgOpacity <= 0.01);
         renderPlayback();
+        renderSkipVotes();
       },
       setEditMode(on) {
         editing = on;
@@ -316,6 +386,7 @@ export default {
         return {
           recent: tracker.getRecent(),
           credits: subCredits.list(),
+          skipVotes: skipVotes.getState(cfg?.voteSkip?.votesRequired),
         };
       },
       destroy() {
@@ -325,6 +396,7 @@ export default {
         unsubState?.();
         clearInterval(tickTimer);
         tracker.clear();
+        skipVotes.clear();
         subCredits.clear();
         root.replaceChildren();
       },
