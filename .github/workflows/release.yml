@@ -8,8 +8,6 @@ on:
       - 'README.md'
       - 'LICENSE'
       - '*.md'
-    tags:
-      - 'v*.*.*'
   workflow_dispatch:
 
 concurrency:
@@ -41,9 +39,52 @@ jobs:
         run: npm test
 
       - name: Resolve release version
-        run: node scripts/resolve-ci-version.js
+        shell: pwsh
+        run: |
+          $ver = (node scripts/resolve-ci-version.js).Trim()
+          "RELEASE_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Resolved release version: $ver"
 
-      - name: Build and publish Windows installer & portable exe
+      - name: Build Windows installer & portable exe
+        run: npx electron-builder --win nsis portable --publish never
+
+      - name: Publish GitHub Release
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx electron-builder --win nsis portable --publish always
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = $env:RELEASE_VERSION
+          $stage = 'dist/release-upload'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+          $setupSrc = "dist/Twitch Overlay Setup $ver.exe"
+          $blockmapSrc = "dist/Twitch Overlay Setup $ver.exe.blockmap"
+          $portableSrc = 'dist/Twitch Overlay.exe'
+          $ymlSrc = 'dist/latest.yml'
+
+          $setupDst = "$stage/Twitch-Overlay-Setup-$ver.exe"
+          $blockmapDst = "$stage/Twitch-Overlay-Setup-$ver.exe.blockmap"
+          $portableDst = "$stage/Twitch-Overlay.exe"
+          $ymlDst = "$stage/latest.yml"
+
+          Copy-Item -LiteralPath $ymlSrc -Destination $ymlDst -Force
+          Copy-Item -LiteralPath $setupSrc -Destination $setupDst -Force
+          Copy-Item -LiteralPath $blockmapSrc -Destination $blockmapDst -Force
+          Copy-Item -LiteralPath $portableSrc -Destination $portableDst -Force
+
+          $ymlText = Get-Content -LiteralPath $ymlDst -Raw
+          $expectedName = "Twitch-Overlay-Setup-$ver.exe"
+          if ($ymlText -notmatch [regex]::Escape($expectedName)) {
+            throw "latest.yml does not reference expected asset name '$expectedName':`n$ymlText"
+          }
+
+          gh release create "v$ver" `
+            "$ymlDst" `
+            "$setupDst" `
+            "$blockmapDst" `
+            "$portableDst" `
+            --target "$env:GITHUB_SHA" `
+            --title "v$ver" `
+            --generate-notes `
+            --latest

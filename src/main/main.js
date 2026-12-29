@@ -76,8 +76,11 @@ function placeOverlay() {
 
 function createOverlay() {
   const { bounds } = getTargetDisplay();
-  overlay = new BrowserWindow({
+  const captureCompatible = config.get().display.captureCompatible !== false;
+  const win = new BrowserWindow({
     ...bounds,
+    title: 'Twitch Overlay',
+    icon: makeIcon(64),
     transparent: true,
     backgroundColor: '#00000000',
     frame: false,
@@ -87,8 +90,8 @@ function createOverlay() {
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
-    skipTaskbar: true,
-    focusable: false,
+    skipTaskbar: !captureCompatible,
+    focusable: captureCompatible,
     alwaysOnTop: true,
     show: false,
     webPreferences: {
@@ -100,24 +103,40 @@ function createOverlay() {
       autoplayPolicy: 'no-user-gesture-required',
     },
   });
+  overlay = win;
 
-  overlay.setAlwaysOnTop(true, 'screen-saver');
-  overlay.setIgnoreMouseEvents(true);
-  overlay.setContentProtection(!!config.get().display.hideFromCapture);
-  overlay.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  overlay.webContents.on('will-navigate', (e) => e.preventDefault());
-  overlay.webContents.on('render-process-gone', () => {
-    if (!quitting) overlay.reload();
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setIgnoreMouseEvents(true);
+  win.setContentProtection(!!config.get().display.hideFromCapture);
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.on('render-process-gone', () => {
+    if (!quitting && overlay === win) win.reload();
   });
-  overlay.once('ready-to-show', () => {
+  win.once('ready-to-show', () => {
+    if (overlay !== win) return;
     placeOverlay();
-    overlay.showInactive();
+    win.showInactive();
   });
-  overlay.on('closed', () => {
-    overlay = null;
-    if (!quitting) quitAll();
+  win.on('closed', () => {
+    if (overlay === win) {
+      overlay = null;
+      if (!quitting) quitAll();
+    }
   });
-  overlay.loadURL(`${origin}/overlay/`);
+  win.loadURL(`${origin}/overlay/`);
+}
+
+function recreateOverlay() {
+  if (editMode) {
+    editMode = false;
+    broadcast('edit-mode:changed', false);
+    refreshTrayMenu();
+  }
+  const old = overlay;
+  overlay = null;
+  if (old && !old.isDestroyed()) old.destroy();
+  createOverlay();
 }
 
 function createSettings() {
@@ -173,11 +192,14 @@ function broadcast(channel, ...args) {
 function setEditMode(on) {
   editMode = !!on;
   if (!overlay || overlay.isDestroyed()) return;
+  const captureCompatible = config.get().display.captureCompatible !== false;
   overlay.setIgnoreMouseEvents(!editMode);
-  overlay.setFocusable(editMode);
+  overlay.setFocusable(captureCompatible || editMode);
   if (editMode) {
     if (!overlayVisible) setOverlayVisible(true);
     overlay.focus();
+  } else if (captureCompatible) {
+    overlay.blur();
   }
   broadcast('edit-mode:changed', editMode);
   refreshTrayMenu();
@@ -243,9 +265,13 @@ function syncSpotifyVideoDucking(status = lastStatus) {
 }
 
 function applyConfigChange(before, after) {
-  if (before.display.id !== after.display.id) placeOverlay();
-  if (before.display.hideFromCapture !== after.display.hideFromCapture && overlay) {
-    overlay.setContentProtection(!!after.display.hideFromCapture);
+  if ((before.display.captureCompatible !== false) !== (after.display.captureCompatible !== false)) {
+    recreateOverlay();
+  } else {
+    if (before.display.id !== after.display.id) placeOverlay();
+    if (before.display.hideFromCapture !== after.display.hideFromCapture && overlay) {
+      overlay.setContentProtection(!!after.display.hideFromCapture);
+    }
   }
   if (JSON.stringify(before.hotkeys) !== JSON.stringify(after.hotkeys)) registerHotkeys();
   if (!!before.modules?.spotify?.enabled !== !!after.modules?.spotify?.enabled) {

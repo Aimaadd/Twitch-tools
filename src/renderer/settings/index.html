@@ -59,6 +59,14 @@
                 <small>Utile en « Capture d'écran » : toi tu vois le chat et les vidéos, mais pas tes viewers. Laisse désactivé si tes viewers doivent voir les vidéos.</small>
               </span>
             </label>
+            <label class="toggle">
+              <input type="checkbox" data-path="display.captureCompatible" />
+              <span class="switch"></span>
+              <span>
+                Compatibilité Capture de fenêtre OBS (Windows 10 / WGC)
+                <small>Garde la fenêtre overlay visible dans la barre des tâches / Alt+Tab afin qu'OBS puisse la capturer en WGC sans erreur 0x80070057. L'overlay reste cliquable au travers en jeu.</small>
+              </span>
+            </label>
           </div>
 
           <div class="card">
@@ -98,7 +106,7 @@
           </div>
 
           <div class="card">
-            <h2>Mises à jour <span class="pill" id="app-version-pill">v1.2.4</span></h2>
+            <h2>Mises à jour <span class="pill" id="app-version-pill">v1.2.5</span></h2>
             <div class="ytdlp-status" id="updater-status">Vérification…</div>
             <div class="row">
               <button type="button" id="btn-update-check">Vérifier les mises à jour</button>

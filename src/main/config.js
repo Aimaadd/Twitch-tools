@@ -11,6 +11,7 @@ const DEFAULTS = {
   display: {
     id: null,
     hideFromCapture: false,
+    captureCompatible: true,
   },
   hotkeys: {
     editMode: 'Control+Shift+F9',
